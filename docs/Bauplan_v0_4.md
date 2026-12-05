@@ -2,6 +2,7 @@
 
 **Stand 5. Dezember 2026 | Reduzierter Umfang | ersetzt Bauplan 0.3**
 **Gilt zusammen mit der Datenarchitektur 0.3 und den Änderungen in Abschnitt 7.**
+**Fassung 0.4.1:** Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8).
 
 ## 1. Was sich gegenüber 0.3 ändert
 
@@ -69,10 +70,20 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 | 0.1 | Spaltenexport aller acht bestehenden Listen über Graph (`/sites/{id}/lists/{liste}/columns`) | ChatGPT | JSON je Liste: interner Name, Anzeigename, Typ, Pflicht, Lookup-Ziel, Mehrfachwerte, Index |
 | 0.2 | Je Liste ein echtes Beispiel-Item (`/items?$expand=fields&$top=1`), Personendaten anonymisiert | ChatGPT | JSON je Liste |
 | 0.3 | Test-Site mit denselben acht Listen, gleicher Struktur und wenigen Testdaten | ChatGPT | Adresse der Test-Site |
-| 0.4 | Schreibversuch auf der Test-Site: ein Item mit Einzel- und Mehrfach-Lookup in einer einzigen Graph-PATCH-Anfrage, mit `If-Match` | ChatGPT | Anfrage und Antwort vollständig dokumentiert, auch bei Misserfolg |
+| 0.4 | Schreibversuche auf der Test-Site gemäss Liste unter dieser Tabelle. Die drei neuen Spalten von CRMHistory werden dafür auf der Test-Site vorgezogen | ChatGPT | Je Versuch Anfrage, Antwort und zurückgelesene Werte, auch bei Misserfolg |
 | 0.5 | Automatische Prüfungen für den Bestand: Beträge der Abrechnung, PDF, Excel-Export, Kalender-Export. Sie laufen mit Beispieldaten im Browser und ohne Zugriff auf Microsoft | Claude Code | Prüfungen laufen bei jeder Änderung |
-| 0.6 | Pilotumgebung: eigene Adresse für den Entwicklungsstand, schreibt nur auf die Test-Site und ist deutlich als Test markiert | Claude Code. ChatGPT registriert die zusätzliche Anmelde-Adresse | Pilot-Adresse |
+| 0.6 | Pilotumgebung unter `https://markusbaechler.github.io/bbzTailormade/pilot/`. Sie liest und schreibt ausschliesslich auf der Test-Site, über beide Schnittstellen (Graph und SharePoint-REST), ist deutlich als Test markiert und verweigert den Start, wenn sie auf die produktive Site zeigt | Claude Code. ChatGPT registriert die Adresse als zusätzliche Redirect-URI | Pilot-Adresse |
 | 0.7 | Schreibweg vereinheitlichen: ein Speichern ist eine Anfrage, mit Versionsprüfung. Heute sind es bis zu drei Anfragen über zwei Schnittstellen | Claude Code, nach 0.4 | Einsatz, Konzeption und Projekt speichern über den neuen Weg |
+
+**Schreibversuche zu 0.4**
+
+1. Einzel- und Mehrfach-Lookup gemeinsam schreiben (`CRMHistory.FirmaTM` und `CRMHistory.TMProjekte`), auf beiden Pfaden `/items/{id}` und `/items/{id}/fields`, mit aktuellem ETag.
+2. Gegenprobe mit veraltetem ETag. Erwartet wird 412 und unveränderte Werte.
+3. Bestehenden Einzel-Lookup schreiben, dessen interner Name auf «LookupId» endet (`FirmaLookupId` auf ProjekteTM mit dem Schlüssel `FirmaLookupIdLookupId`). Massgebend ist der zurückgelesene Wert, nicht der Statuscode.
+4. Mehrfach-Lookup auf eine leere Menge setzen.
+5. Item per POST in einer einzigen Anfrage anlegen, mit Lookup und `TMRequestId`. Ein zweiter POST mit derselben ID muss abgewiesen werden.
+
+**Vergleich Test-Site und Produktion:** Nach dem Nachbau wird der Spaltenexport auch auf der Test-Site gezogen. Jede Abweichung der internen Namen wird ausgewiesen, auch Gross- und Kleinschreibung und Endungen wie `LookupId0`.
 
 ## 5. Schritte
 
@@ -129,6 +140,8 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 
 **Braucht aus der Microsoft-Umgebung:** drei Spalten auf CRMHistory (`FirmaTM`, `TMProjekte`, `TMRequestId` als eindeutige Spalte).
 
+**Zusätzlich für Notizen ohne Kontakt:** SharePoint darf den Kontakt nicht als Pflichtfeld erzwingen, und die CRM-App muss angepasst werden. Ihre Firmenansicht findet Notizen heute nur über den Kontakt. Neu wertet sie zuerst `FirmaTM` aus und verwendet für Einträge ohne `FirmaTM` den bisherigen Kontaktpfad. Die CRM-App liegt in einem eigenen Repository, siehe Abschnitt 8.
+
 **Abnahme per Klick**
 
 | Prüffall | Sichtbares Ergebnis |
@@ -162,9 +175,10 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 - Eine Aufgabe ist eine konkrete Handlung mit zuständiger Person, optionaler Fälligkeit und Status (offen, erledigt, verworfen).
 - «Meine Pendenzen» zeigt die eigenen offenen Aufgaben bis zum Ende des Zeitraums, einschliesslich überfälliger. Aufgaben ohne Datum stehen beim Projekt.
 - Erledigen schliesst nur die Aufgabe. Wiedereröffnen setzt das Erledigt-Datum zurück.
+- «Zuständig» kann auch ein Netzwerkpartner ohne Login sein. «Erledigt von» ist immer die angemeldete interne Person. Lässt sich die Anmeldung keinem Kontakt zuordnen, speichert die App nicht und meldet das.
 - Bestehende CRM-Aufgaben bleiben wie heute sichtbar und werden nicht vermischt.
 
-**Braucht aus der Microsoft-Umgebung:** neue Liste ProjektaufgabenTM.
+**Braucht aus der Microsoft-Umgebung:** neue Liste ProjektaufgabenTM. `EntraObjektId` ist für beide internen Personen gefüllt.
 
 **Abnahme per Klick**
 
@@ -212,7 +226,7 @@ Jede neue Ansicht erhält ihren Platz, sobald sie fertig ist. «Planen» entsteh
 
 ## 7. Änderungen an der Datenarchitektur 0.3
 
-Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzierten Umfang. «Antrag» ist ein Vorschlag von Claude Code, über den die Microsoft-Seite entscheidet.
+Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzierten Umfang. «Antrag» ist ein Vorschlag von Claude Code. ChatGPT hat allen sechs Anträgen zugestimmt, zwei davon mit Präzisierung.
 
 | Element | Änderung | Art | Grund |
 |---|---|---|---|
@@ -222,10 +236,10 @@ Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzier
 | Prüfungen «Selbst-Lookups» und «Outlook separat» (Abschnitt 7 der Architektur) | entfallen | Folge | nicht mehr nötig |
 | PlanElementeTM.Phase (Verweis auf sich selbst) | ersetzen durch Auswahlspalte `Spur` mit den sechs Musterspuren und «Individuell» | Antrag | kein Selbstverweis nötig |
 | PlanElementeTM.Art | Werte: Arbeitspaket, Gate, Durchführung | Antrag | «Phase» ist jetzt die Spalte `Spur` |
-| PlanElementeTM.VorlageSchluessel (neu, Text, optional) | hinzufügen | Antrag | verhindert Doppel beim wiederholten Übernehmen des Musters |
-| Personenspalten `Verantwortlich`, `Zustaendig`, `ErledigtVon` | als Lookup auf CRMContacts statt als Personenspalte | Antrag | Lead und Co-Lead sind heute schon Kontakt-Lookups. So gibt es nur ein Identitätssystem |
+| PlanElementeTM.VorlageSchluessel (neu, Text, eindeutig) | hinzufügen. Die App füllt den Schlüssel immer: bei Musterschritten aus Projekt und Musterschritt, bei eigenen Schritten mit einem Zufallswert | Antrag, präzisiert | verhindert Doppel beim wiederholten Übernehmen und blockiert dasselbe Muster in einem zweiten Projekt nicht |
+| Personenspalten `Verantwortlich`, `Zustaendig`, `ErledigtVon` | als Lookup auf CRMContacts statt als Personenspalte. `ErledigtVon` wird über `EntraObjektId` aus der Anmeldung bestimmt, nie über den Namen | Antrag, präzisiert | Lead und Co-Lead sind heute schon Kontakt-Lookups. So gibt es nur ein Identitätssystem |
 | ProjekteTM.ProjektleitungTM | zurückgestellt | Antrag | keine Ansicht im reduzierten Umfang braucht sie |
-| ProjekteTM.ErsteDurchfuehrungTM | zurückgestellt | Antrag | siehe Abschnitt 8 |
+| ProjekteTM.ErsteDurchfuehrungTM | zurückgestellt. Die App zeigt bis dahin keine Markierung «erste Durchführung», auch keine abgeleitete | Antrag | Der früheste Einsatz kann eine Vorbesprechung sein. Siehe Abschnitt 8 |
 
 **Neues Mengengerüst:** zwei neue Listen (PlanElementeTM mit 13 Spalten, ProjektaufgabenTM mit 8 Spalten) und 10 zusätzliche Spalten auf bestehenden Listen.
 
@@ -243,7 +257,7 @@ Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzier
 | Nr. | Frage | Vorschlag | Wer entscheidet |
 |---|---|---|---|
 | 1 | «Erste Durchführung» als Markierung bauen oder zurückstellen? Bauplan 0.3 stellt den Block zurück, verlangt die Markierung aber in einem Abnahmefall. | zurückstellen | Auftraggeber |
-| 2 | Notiz ohne Kontakt erlauben? | nur, wenn die CRM-App solche Notizen lesen kann | ChatGPT prüft, Auftraggeber entscheidet |
+| 2 | Notiz ohne Kontakt erlauben? Geprüft: Die Firmenansicht der CRM-App zeigt solche Notizen heute nicht. Es braucht eine Anpassung der CRM-App in deren eigenem Repository. | erlauben und die CRM-App zusammen mit Schritt 3 anpassen. Claude Code braucht dafür Zugriff auf das Repository der CRM-App | Auftraggeber |
 | 3 | Ganztägige Einsätze separat führen? | nein, nur «mit Uhrzeit» und «Zeit offen» | Auftraggeber |
 | 4 | Der klickbare Entwurf liegt Claude Code nicht vor. | vor Schritt 1 übergeben | Auftraggeber |
 
