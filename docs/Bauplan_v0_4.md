@@ -2,7 +2,7 @@
 
 **Stand 5. Dezember 2026 | Reduzierter Umfang | ersetzt Bauplan 0.3**
 **Gilt zusammen mit der Datenarchitektur 0.3 und den Änderungen in Abschnitt 7.**
-**Fassung 0.4.3:** Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
+**Fassung 0.4.4:** Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
 
 ## Begriffe
 
@@ -10,12 +10,13 @@ Diese Begriffe gelten in allen Dokumenten, in der Oberfläche und in der Abstimm
 
 | Begriff | Bedeutung |
 |---|---|
-| **Erfassung** | Jeder Eintrag zu einem Projekt, zum Beispiel eine Vorbesprechung, ein Kurstag oder ein Konzeptionsaufwand |
-| **Einsatz** | Eine Durchführung, also ein Kurstag oder Kurshalbtag. In den Daten: Kategorie «Einsatz (Tag)» oder «Einsatz (Halbtag)» |
-| **Erste Erfassung** | Die früheste Erfassung eines Projekts, zum Beispiel die Vorbesprechung |
-| **Erste Durchführung** | Der früheste Einsatz eines Projekts, also der erste echte Kurstag |
+| **Erfassung** | Jeder Eintrag zu einem Projekt: ein Einsatz oder ein Konzeptionsaufwand |
+| **Einsatz** | Ein Eintrag im Bereich «Einsätze» (Liste EinsaetzeTM), unabhängig von der Kategorie: «Einsatz (Tag)», «Einsatz (Halbtag)», «Stunde», «Stück» oder «Pauschale» |
+| **Konzeptionsaufwand** | Ein Eintrag im Bereich «Konzeption» (Liste KonzeptionTM), zum Beispiel eine Vorbereitung, eine Vorbesprechung oder ein Call mit dem Kunden |
+| **Erste Erfassung** | Die früheste Erfassung eines Projekts, oft ein Konzeptionsaufwand wie die Vorbesprechung |
+| **Erste Durchführung** | Der früheste Einsatz eines Projekts |
 
-Technischer Hinweis: Die Liste EinsaetzeTM enthält neben Einsätzen auch Erfassungen der Kategorien «Stunde», «Stück» und «Pauschale». Der Listenname ist deshalb nicht gleichbedeutend mit dem Begriff «Einsatz». Der Ausdruck «frühester Einsatz» wird nicht verwendet, wenn die erste Erfassung gemeint ist.
+Die Abgrenzung setzt voraus, dass Vorbesprechungen und Vorbereitungen als Konzeptionsaufwand erfasst werden und nicht als Einsatz der Kategorie «Stunde». Die App sieht das so vor: Das Formular für Konzeptionsaufwand nennt als Beispiele «Vorbereitung Modul 3, Call mit Kunde». Die Bestätigung des Auftraggebers steht aus (Abschnitt 8, Punkt 6). Der Ausdruck «frühester Einsatz» wird nicht verwendet, wenn die erste Erfassung gemeint ist.
 
 ## 1. Was sich gegenüber 0.3 ändert
 
@@ -103,12 +104,12 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 ### Schritt 1 · Kalender, nur lesend
 
 - Woche und Monat umschaltbar. Start in der laufenden Woche.
-- Zeigt nur Einsätze (Kategorie «Einsatz (Tag)» oder «Einsatz (Halbtag)») mit Projekt, Kunde, Ort, Lead und Co-Lead. Andere Erfassungen wie Vorbesprechungen oder Vorbereitungen erscheinen nicht.
+- Zeigt alle Einsätze, unabhängig von der Kategorie, mit Projekt, Kunde, Ort, Lead und Co-Lead. Konzeptionsaufwände wie Vorbesprechungen oder Vorbereitungen erscheinen nicht.
 - Ein gemeinsamer Einsatz ist eine Karte mit beiden Personen. Parallele Einsätze sind getrennte Karten am selben Tag.
 - In der Woche stehen die Namen ausgeschrieben, im Monat als Kürzel mit Detailansicht.
 - Ein Klick öffnet den Einsatz mit Link zum Projekt.
 - Eigene Einsätze sind hervorgehoben. Die Zuordnung von Anmeldung zu Kontakt läuft wie heute über den Namen.
-- Einsätze ohne Uhrzeit erscheinen als Tageseinträge.
+- Einsätze ohne Uhrzeit erscheinen als Tageseinträge. Das ist bei der Planung der Normalfall. Die Wochenansicht ist deshalb nach Tagen gegliedert und nicht nach Stunden. Die Karte zeigt den Umfang: Tag, Halbtag, Stunden oder Stück.
 
 **Braucht aus der Microsoft-Umgebung:** nichts.
 
@@ -252,7 +253,7 @@ Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzier
 | PlanElementeTM.VorlageSchluessel (neu, Text, eindeutig) | hinzufügen. Die App füllt den Schlüssel immer: bei Musterschritten aus Projekt und Musterschritt, bei eigenen Schritten mit einem Zufallswert | Antrag, präzisiert | verhindert Doppel beim wiederholten Übernehmen und blockiert dasselbe Muster in einem zweiten Projekt nicht |
 | Personenspalten `Verantwortlich`, `Zustaendig`, `ErledigtVon` | als Lookup auf CRMContacts statt als Personenspalte. `ErledigtVon` wird über `EntraObjektId` aus der Anmeldung bestimmt, nie über den Namen | Antrag, präzisiert | Lead und Co-Lead sind heute schon Kontakt-Lookups. So gibt es nur ein Identitätssystem |
 | ProjekteTM.ProjektleitungTM | zurückgestellt | Antrag | keine Ansicht im reduzierten Umfang braucht sie |
-| ProjekteTM.ErsteDurchfuehrungTM | zurückgestellt. Die App zeigt bis dahin keine Markierung «erste Durchführung», auch keine abgeleitete | Antrag | Die erste Erfassung eines Projekts kann eine Vorbesprechung sein und ist nicht die erste Durchführung. Siehe Abschnitt 8 |
+| ProjekteTM.ErsteDurchfuehrungTM | zurückgestellt | Antrag | Keine Ansicht im reduzierten Umfang braucht die Markierung. Bei Bedarf lässt sich die erste Durchführung ohne neues Feld als frühester Einsatz bestimmen. Siehe Abschnitt 8 |
 
 **Neues Mengengerüst:** zwei neue Listen (PlanElementeTM mit 13 Spalten, ProjektaufgabenTM mit 8 Spalten) und 10 zusätzliche Spalten auf bestehenden Listen.
 
@@ -269,12 +270,12 @@ Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzier
 
 | Nr. | Frage | Vorschlag | Wer entscheidet |
 |---|---|---|---|
-| 1 | «Erste Durchführung» anzeigen oder zurückstellen? Sie liesse sich ohne neues Feld bestimmen: früheste Erfassung der Kategorie «Einsatz (Tag)» oder «Einsatz (Halbtag)». Das stimmt nur, wenn Vorbesprechungen nie in diesen Kategorien erfasst werden. | zurückstellen | Auftraggeber |
+| 1 | «Erste Durchführung» anzeigen oder zurückstellen? Sie lässt sich ohne neues Feld als frühester Einsatz bestimmen, solange Vorbesprechungen als Konzeptionsaufwand erfasst werden. | zurückstellen | Auftraggeber |
 | 2 | Notiz ohne Kontakt erlauben? Geprüft: Die Firmenansicht der CRM-App zeigt solche Notizen heute nicht. Es braucht eine Anpassung der CRM-App in deren eigenem Repository. | erlauben und die CRM-App zusammen mit Schritt 3 anpassen. Claude Code braucht dafür Zugriff auf das Repository der CRM-App | Auftraggeber |
 | 3 | Ganztägige Einsätze separat führen? | nein, nur «mit Uhrzeit» und «Zeit offen» | Auftraggeber |
 | 4 | Der klickbare Entwurf liegt Claude Code nicht vor. | vor Schritt 1 übergeben | Auftraggeber |
-| 5 | Zeigt der Kalender nur Einsätze oder auch andere Erfassungen mit Datum, zum Beispiel eine Vorbesprechung? | **Entschieden: nur Einsätze.** Andere Erfassungen erzeugen zu viel Rauschen | Auftraggeber, entschieden |
-| 6 | Gibt es Durchführungen, die in der Kategorie «Stunde» oder «Pauschale» erfasst werden, zum Beispiel ein zweistündiges Webinar? Sie würden im Kalender fehlen. | vor Schritt 1 klären | Auftraggeber |
+| 5 | Was zeigt der Kalender? | **Entschieden:** alle Einsätze, auch der Kategorien «Stunde» und «Stück». Konzeptionsaufwände erscheinen nicht, sie erzeugen zu viel Rauschen. Einsätze der Kategorie «Pauschale» erscheinen ebenfalls, sofern der Auftraggeber nicht widerspricht | Auftraggeber, entschieden |
+| 6 | Werden Vorbesprechungen und Vorbereitungen immer unter «Konzeption» erfasst und nie unter «Einsätze»? Nur dann bleibt der Kalender frei von Rauschen. | Bestätigung vor Schritt 1 | Auftraggeber |
 
 ## 9. Lieferung und Abnahme je Schritt
 
