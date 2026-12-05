@@ -1,0 +1,26 @@
+{
+  "name": "bbz TM-App Pilot",
+  "short_name": "TM Pilot",
+  "description": "bbz Beratung – Tailormade Projekte. Pilot der neuen Fassung: echte Daten, nur lesen.",
+  "start_url": "/bbzTailormade/pilot/",
+  "scope": "/bbzTailormade/pilot/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a2743",
+  "theme_color": "#0a2743",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "../icons/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "../icons/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

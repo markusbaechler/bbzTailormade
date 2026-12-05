@@ -1,5 +1,7 @@
 # bbz Tailormade · Bauplan 0.4
 
+> **Ersetzt durch Bauplan 0.5** (`docs/Bauplan_v0_5.md`). Diese Fassung bleibt zum Nachlesen erhalten.
+
 **Stand 5. Dezember 2026 | Reduzierter Umfang | ersetzt Bauplan 0.3**
 **Gilt zusammen mit der Datenarchitektur 0.3 und den Änderungen in Abschnitt 7.**
 **Fassung 0.4.7:** Alles Neue entsteht als Erweiterung innerhalb der bestehenden App, nicht als neue Oberfläche (siehe «Laufend · Navigation»). Einsätze dürfen ohne Lead geplant werden («Referent offen», siehe Schritt 2). Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).

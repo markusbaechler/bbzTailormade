@@ -1,0 +1,181 @@
+# bbz Tailormade · Bauplan 0.5
+
+**Stand 5. Dezember 2026 | ersetzt Bauplan 0.4**
+**Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
+
+## Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| **Erfassung** | Jeder Eintrag zu einem Projekt: ein Einsatz oder ein Aufwand |
+| **Einsatz** | Verrechenbare, direkt zuteilbare Leistung mit festem Termin (Liste EinsaetzeTM) |
+| **Aufwand** | Ad-hoc-Absprachen und frei wählbare Termine, zum Beispiel Vorbereitung oder Vorbesprechung (Liste KonzeptionTM) |
+| **Aktivität** | Eintrag in der Kundenhistorie: Gespräch, Mail, Besuch (Liste CRMHistory). Hiess in Bauplan 0.4 «Gesprächsnotiz» |
+| **Aufgabe beim Kunden** | Aufgabe zu einer Firma oder einem Kontakt (Liste CRMTasks), wie in der CRM-App |
+| **Pendenz** | Aufgabe zu einem Projekt (Liste ProjektaufgabenTM) |
+| **Referent offen** | Einsatz ohne Lead-Person |
+| **Pilot** | Fassung der App unter `/pilot/` mit dem neuen Aussehen und allen neuen Teilen |
+| **Entwurf** | Dieselbe Fassung mit erfundenen Beispieldaten, ohne Verbindung zu Microsoft |
+
+Die Kalenderregel aus Bauplan 0.4 gilt weiter: Der Kalender zeigt alle Einsätze und keine Aufwände.
+
+## 1. Was sich gegenüber 0.4 ändert
+
+| Thema | Bauplan 0.4 | Bauplan 0.5 |
+|---|---|---|
+| Aussehen | Bestehende App bleibt, Reiter kommen dazu | Neues Aussehen, fünf Bereiche, Übersicht als Startseite |
+| CRM | Absprung in die CRM-App | Firmen, Kontakte, Aktivitäten und Aufgaben werden in der TM-App gepflegt |
+| Pilot | Liest und schreibt auf einer Test-Site | Zeigt die echten Daten und speichert nichts. Speichern wird im Entwurf mit Beispieldaten geprüft |
+| Neue Felder | Nachschlagespalten, zuerst auf der Test-Site | Einfache Typen (Text, Zahl, Ja/Nein, Datum, Auswahl), direkt auf der echten Site |
+| Einschalten neuer Teile | Je Schritt nach Freigabe | Jeder Teil schaltet sich selbst ein, sobald seine Felder vorhanden sind |
+| Aktivität ohne Kontakt | Erlauben, CRM-App anpassen | Zurückgestellt. Der Kontakt bleibt Pflicht wie in der CRM-App |
+| CRM-Feld «Projektbezug» | Weder lesen noch schreiben | Das Formular «Aktivität» schreibt es wie die CRM-App |
+| Auswertung | Eigener Reiter «Auswerten» | Teil der Übersicht, mit wählbarem Zeitraum |
+| Stufe 0 (Test-Site, Schreibversuche) | Voraussetzung | Entfällt. Ersatz: Schreibsperre im Pilot und Prüfungen gegen einen nachgebauten SharePoint |
+| Übernahme auf `main` | Offen | Claude Code erstellt den Pull Request und führt ihn zusammen. Er enthält nur Neues |
+
+**Entscheide des Auftraggebers vom 5. Dezember 2026**
+
+1. Der Pilot zeigt echte Daten und ist schreibgeschützt.
+2. Teile, die neue Felder brauchen, sind eingebaut und bleiben aus, bis die Felder vorhanden sind.
+3. Vom CRM werden zwei Blöcke übernommen: «Firmen und Kontakte pflegen» sowie «Aktivitäten und Aufgaben je Firma».
+4. ChatGPT legt die neuen Felder direkt auf der echten Site an, nur hinzufügend und mit Protokoll.
+
+## 2. Aufbau der App
+
+Die Reihenfolge folgt dem Weg eines Auftrags.
+
+| Bereich | Inhalt |
+|---|---|
+| **Übersicht** | Kennzahlen, nächste Einsätze, offene Punkte, Auswertung je Projekt mit Zeitraum |
+| **Firmen** | Firmenliste, Firmenseite mit Stammdaten, Kontakten, Aufgaben und Aktivitäten |
+| **Projekte** | Projektseite mit den Reitern «Überblick», «Plan & Aufgaben», «Aktivitäten». Abrechnung erstellen |
+| **Kalender** | Woche und Monat, Zuteilen, Zusagen, Uhrzeiten, «Referent gesucht» |
+| **Abrechnung** | Über alle Projekte: Einsätze, Aufwand, Abrechnungen |
+
+Dazu kommen der Knopf **«+ Erfassen»** (Einsatz, Aufwand, Aktivität, Aufgabe, Kontakt, Firma) und das **Benutzermenü** hinter dem Kürzel oben rechts (Stand der neuen Felder, Daten neu laden, Abmelden).
+
+## 3. Umfang und Schalter
+
+| Teil | Braucht in SharePoint | Ohne diese Felder |
+|---|---|---|
+| Neues Aussehen, Übersicht, Kalender, Auswertung | nichts | immer vorhanden |
+| Firmen, Kontakte, Aktivitäten, Aufgaben beim Kunden | nichts (bestehende CRM-Listen) | immer vorhanden |
+| Einsatz ohne Referent planen | Lead-Spalte `PersonLookupId0` ist kein Pflichtfeld | App verlangt weiterhin einen Lead |
+| Uhrzeiten im Kalender | `EinsaetzeTM.BeginnTM`, `EndeTM` | Einsätze erscheinen als Tageseinträge |
+| Zusagen der Referenten | `EinsaetzeTM.ZusageLeadTM`, `ZusageCoLeadTM` | keine Zusage-Anzeige |
+| Aktivität mit Projektbezug | `CRMHistory.TMProjektIds` | Das Projekt zeigt alle Aktivitäten des Kunden. Das Formular hat keine Projektwahl |
+| Richtwert Konzeption | `ProjekteTM.KurstageNeuTM`, `KurstageUpdateTM` | Auswertung ohne Richtwert |
+| Pendenzen je Projekt | Liste `ProjektaufgabenTM` | keine Pendenzen |
+| Projektplan | Liste `PlanElementeTM` | kein Plan |
+
+Der Stand ist in der App sichtbar: Benutzermenü → «Stand der neuen Felder».
+
+**Nicht gebaut (zurückgestellt)**
+
+| Thema | Grund |
+|---|---|
+| CRM: Listen über alle Firmen (alle Kontakte, Agenda, Pflege-Status, Auswertungen) | vom Auftraggeber nicht gewählt |
+| CRM: Events, Geburtstage, Import, Administration | vom Auftraggeber nicht gewählt. Diese Angaben eines Kontakts bleiben beim Speichern unverändert |
+| Spalten `FirmaTM`, `TMRequestId`, `EntraObjektId` | für den gewählten Umfang nicht nötig |
+| Aktivität ohne Kontakt | bräuchte eine Anpassung der CRM-App |
+| Pfeile im Plan, Verschieben mit der Maus, Outlook-Abgleich | wie in Bauplan 0.4 |
+
+Die CRM-App unter crm.bbzsg.ch läuft unverändert weiter. Ihr Repository wird nicht verändert.
+
+## 4. Pilot und Schreibsperre
+
+| Punkt | Umsetzung |
+|---|---|
+| Adresse | `https://markusbaechler.github.io/bbzTailormade/pilot/` |
+| Anmeldung | bestehende App-Registrierung, zusätzliche Adresse seit dem 5. Dezember 2026 eingetragen |
+| Daten | die echten SharePoint-Listen |
+| Schreibsperre | `pilot/tm/schutz.js` weist jede ändernde Anfrage an Microsoft ab, bevor sie den Browser verlässt. Die App meldet «Pilot: Speichern ist gesperrt. Es wurde nichts geändert.» |
+| Einstellung | `pilot/tm/config.js`, Wert `nurLesen` |
+| Produktive App | bleibt unter der bisherigen Adresse unverändert. Ihre Dateien im Hauptordner werden nicht angefasst |
+
+Die Schreibsperre wird erst aufgehoben, wenn der Auftraggeber den Klicktest freigegeben hat.
+
+## 5. Aufbau im Repository
+
+| Ort | Inhalt |
+|---|---|
+| `app.js`, `index.html`, `app.css` (Hauptordner) | produktive App, unverändert |
+| `pilot/tm/` | alle neuen Teile: neun Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
+| `pilot/index.html`, `pilot/app.js`, `pilot/app.css` | erzeugt aus der produktiven App. Nicht von Hand ändern |
+| `tools/build_pilot.py` | erzeugt den Pilot und den Entwurf |
+| `tests/pruefung.js` | automatische Prüfungen |
+| `tests/ersatz/` | nachgebauter SharePoint und Beispieldaten für Entwurf und Prüfungen |
+
+Der Pilot ist eine Kopie der produktiven App mit sechs einzeiligen Anpassungen. Das Werkzeug bricht ab, wenn eine davon nicht mehr passt.
+
+| Nr. | Anpassung an der Kopie von `app.js` | Zweck |
+|---|---|---|
+| 1 | Adresse für die Anmeldung aus `tm/config.js` | Pilot hat eine eigene Adresse |
+| 2 | Rohdaten der CRM-Listen bleiben nach dem Laden verfügbar | Formulare für Firma, Kontakt, Aktivität, Aufgabe |
+| 3 | Pflichtprüfung «Lead» abschaltbar | Einsatz ohne Referent |
+| 4 | Abrechnung nimmt nur Einsätze mit Lead auf | kein Betrag ohne Person |
+| 5 | Link «alle Aktivitäten» öffnet die Firmenseite | kein Absprung in die CRM-App |
+| 6 | Datenzugriff, Einstellungen und Feldnamen für die neuen Teile erreichbar | neue Teile nutzen denselben Zugang |
+
+## 6. Neue Felder
+
+Der genaue Auftrag steht in `docs/Auftrag_ChatGPT_SharePoint_Felder.md`.
+
+| Liste | Spalten | Typ |
+|---|---|---|
+| EinsaetzeTM | `BeginnTM`, `EndeTM` | Text, Form `08:30` |
+| EinsaetzeTM | `ZusageLeadTM`, `ZusageCoLeadTM` | Ja/Nein |
+| CRMHistory | `TMProjektIds` | Text, Form `;12;34;` |
+| ProjekteTM | `KurstageNeuTM`, `KurstageUpdateTM` | Zahl |
+| ProjektaufgabenTM (neu) | `ProjektId`, `ZustaendigId`, `PlanElementId`, `Status`, `FaelligAm`, `ErledigtAm`, `ErledigtVon` | Zahl, Auswahl, Datum, Text |
+| PlanElementeTM (neu) | `ProjektId`, `VerantwortlichId`, `Art`, `Spur`, `Beginn`, `Ende`, `AbgeschlossenAm`, `AntwortZugesagtAm`, `WartetAufText`, `VorlageSchluessel` | Zahl, Auswahl, Datum, Text |
+
+**Abweichung von Bauplan 0.4, Abschnitt 7:** Bezüge auf Projekt, Person und Planschritt sind Zahlen statt Nachschlagespalten. Grund: Nachschlagespalten der TM-Listen lassen sich nur über einen zweiten Weg schreiben. Mit Zahlen ist ein Speichern eine Anfrage. Preis: SharePoint prüft nicht, ob die Nummer existiert.
+
+Die Art «Durchführung» im Plan wird nicht gespeichert. Präsenztermine kommen direkt aus den Einsätzen.
+
+## 7. Was die App zusichert
+
+| Thema | Zusage |
+|---|---|
+| Kein falscher Erfolg | Eine Erfolgsmeldung erscheint erst nach der Bestätigung von SharePoint. Bei einem Fehler bleibt das Formular mit allen Eingaben offen |
+| Anlegen in zwei Schritten | SharePoint behält beim Anlegen nur den Titel. Die App schreibt die übrigen Felder im zweiten Schritt. Scheitert dieser, ergänzt ein erneutes Speichern denselben Eintrag und legt keinen zweiten an |
+| Gleichzeitiges Bearbeiten | Schnelländerungen (Zusage, Uhrzeit, Zuteilen, Aufgabe abhaken) prüfen vor dem Speichern, ob der Eintrag noch dem angezeigten Stand entspricht. Sonst erscheint ein Hinweis und die Ansicht wird aktualisiert |
+| Formulare für Firma, Kontakt, Aktivität, Aufgabe | Wie in der CRM-App gilt: Wer zuletzt speichert, dessen Stand bleibt |
+| Doppelte Einträge | Der Knopf «Speichern» ist während des Speicherns gesperrt. Eine Absicherung in SharePoint (`TMRequestId`) gibt es nicht |
+| Rechte | Es gelten die Rechte von SharePoint |
+| Abrechnung, PDF, Excel-Export, Kalender-Export | Programmteile unverändert. Einzige Änderung: Einsätze ohne Lead werden nicht abgerechnet |
+
+## 8. Prüfungen
+
+Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pruefung.js <Ordner>`.
+
+| Block | Inhalt |
+|---|---|
+| A | Alle neuen Felder vorhanden: Navigation, Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender mit Konfliktfall, Projekt, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
+| B | Ohne neue Felder: neue Teile sind aus, Bestehendes arbeitet, das Speichern einer Aktivität fasst das neue Feld nicht an |
+| C | Schreibsperre: kein Speichern erreicht Microsoft, Daten unverändert |
+| D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
+| E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
+
+Stand 5. Dezember 2026: 113 Prüfungen bestanden.
+
+**Nicht geprüft**
+
+| Punkt | Grund |
+|---|---|
+| Speichern gegen den echten SharePoint | Pilot ist schreibgeschützt. Geprüft ist gegen den nachgebauten SharePoint |
+| Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
+| Erzeugen des Abrechnungs-PDF | Die dafür nötige Bibliothek war in der Prüfumgebung nicht erreichbar |
+| Andere Browser als Chromium | nicht ausgeführt |
+
+## 9. Nächste Schritte
+
+| Nr. | Schritt | Wer |
+|---|---|---|
+| 1 | Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
+| 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
+| 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
+| 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |
+| 5 | Nach Freigabe: Pilot wird zur produktiven App | Claude Code |
