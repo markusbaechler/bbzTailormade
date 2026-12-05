@@ -52,13 +52,6 @@
 .tmx-av.co { background:#ddd6f3; color:#3b2f7a; } .tmx-av.q { background:#FCEBEB; color:#A32D2D; }
 .tmx-z { font-size:10px; font-weight:700; border-radius:8px; padding:1px 7px; white-space:nowrap; }
 .tmx-z.ok { background:#E1F5EE; color:#0F6E56; } .tmx-z.plan { background:#FAEEDA; color:#854F0B; } .tmx-z.red { background:#FCEBEB; color:#A32D2D; } .tmx-z.gray { background:#F1EFE8; color:#5F5E5A; } .tmx-z.blue { background:#e6f1fb; color:#004078; }
-.tmx-month-h { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; font-size:11px; font-weight:700; color:#6b7886; padding:0 2px 4px; min-width:620px; }
-.tmx-month { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; min-width:620px; }
-.tmx-cell { text-align:left; font-family:inherit; cursor:pointer; min-height:84px; background:#fff; border:1px solid #dde3ea; border-radius:6px; padding:5px; display:flex; flex-direction:column; gap:3px; min-width:0; color:#1a2332; }
-.tmx-cell.out { background:#eef1f5; color:#6b7886; } .tmx-cell.today { border:2px solid #004078; }
-.tmx-cell > span:first-child { font-size:11px; font-weight:700; }
-.tmx-chip { font-size:10px; font-weight:700; border-radius:4px; padding:1px 5px; border:1px solid #8a96a3; background:#fff; color:#1a2332; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tmx-chip.own { background:#004078; border-color:#004078; color:#fff; } .tmx-chip.q { border-style:dashed; } .tmx-chip.open { background:#FCEBEB; color:#A32D2D; border:1px dashed #A32D2D; }
 
 /* Detailspalte */
 .tmx-person { border:1px solid #dde3ea; border-radius:8px; padding:8px 10px; margin-bottom:8px; display:flex; flex-direction:column; gap:6px; }
@@ -169,6 +162,8 @@ body.tmx-neu .pd-detail:has(.pd-dp-empty), body.tmx-neu .ei-detail:has(.ei-dp-em
 
 /* ── Übersicht ── */
 .tmx-dash { height:calc(100vh - var(--tm-header-h,52px)); overflow-y:auto; background:#f5f7fb; padding:20px 24px 40px; }
+/* Die bestehende App setzt für jedes Kind von #view-root «overflow:hidden». Ohne diese stärkere Regel liesse sich die Seite nicht scrollen. */
+.tm-view-root > .tmx-dash { overflow-x:hidden; overflow-y:auto; }
 .tmx-dash-in { max-width:1280px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
 .tmx-dash-h { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:10px; }
 .tmx-dash-h h1 { font-size:20px; font-weight:700; margin:0; color:#1a2332; } .tmx-dash-h p { margin:2px 0 0; font-size:12px; color:#6b7886; }

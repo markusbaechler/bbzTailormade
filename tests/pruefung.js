@@ -30,8 +30,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const U = "http://127.0.0.1:" + sDemo.address().port + "/index.html", UR = "http://127.0.0.1:" + sRoot.address().port + "/index.html";
   const browser = await chromium.launch();
 
-  const oeffne = async (query, breite) => {
-    const p = await browser.newPage({ viewport: { width: breite || 1440, height: breite && breite < 500 ? 844 : 900 } });
+  const oeffne = async (query, breite, hoehe) => {
+    const p = await browser.newPage({ viewport: { width: breite || 1440, height: hoehe || (breite && breite < 500 ? 844 : 900) } });
     p.fehler = [];
     p.on("console", (m) => { if (m.type() === "error") p.fehler.push(m.text()); });
     p.on("pageerror", (e) => p.fehler.push("Seitenfehler: " + e.message));
@@ -66,17 +66,64 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     ok("A4 Bereich «" + name + "» ist markiert", await p.evaluate((n) => { const a = [...document.querySelectorAll(".tm-nav .tm-nav-btn.active")].filter((b) => getComputedStyle(b).display !== "none"); return a.length === 1 && a[0].textContent.trim() === n; }, name));
   }
   // Die Tabellen über alle Projekte gehören zu «Projekte», «Abrechnung» zeigt nur Abrechnen
-  for (const [r, name, teile] of [["einsaetze", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand"]], ["konzeption", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand"]], ["abrechnungen", "Abrechnung", ["Abzurechnen", "Erstellt"]]]) {
+  for (const [r, name, teile] of [["einsaetze", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand", "Auswertung"]], ["konzeption", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand", "Auswertung"]], ["auswertung", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand", "Auswertung"]], ["abrechnungen", "Abrechnung", ["Abzurechnen", "Erstellt"]]]) {
     await p.evaluate((x) => ctrl.navigate(x), r);
     gleich("A5 Unterseite " + r + ": Umschaltleiste und markierter Bereich", [await p.evaluate(() => !document.getElementById("tmx-sub").hidden), await p.evaluate(() => [...document.querySelectorAll("#tmx-sub .tmx-seg button")].map((b) => b.textContent)), await bereich()], [true, teile, [name]]);
   }
   await p.evaluate(() => TMX.go("uebersicht")); ok("A5 ohne Unterseiten keine Umschaltleiste", await p.evaluate(() => document.getElementById("tmx-sub").hidden));
   ok("A6 kein Absprung in die CRM-App mehr", await p.evaluate(() => !document.documentElement.innerHTML.includes("crm-spa") && !/crm\.bbzsg\.ch/.test(document.documentElement.innerHTML)));
 
+  // Übersicht: zwei Karten und eine Zeile zur Abrechnung, sonst nichts
+  await p.evaluate(() => TMX.go("uebersicht")); await p.waitForTimeout(100);
+  gleich("U1 Übersicht zeigt Einsätze, Aufgaben und die Zeile zur Abrechnung, keine Kacheln und keine Warnliste", await p.evaluate(() => { const t = document.querySelector("#view-root").textContent;
+    return [[...document.querySelectorAll(".tmx-start .tmx-dcard")].map((c) => c.id), document.querySelectorAll(".tmx-start .tmx-stat").length, /Braucht Aufmerksamkeit|Projekte im Überblick|Aufgaben bei Projektkunden|Umsatz/.test(t)]; }),
+    [["tmx-ueb-einsaetze", "tmx-ueb-aufgaben", "tmx-ueb-abr"], 0, false]);
+  // Unabhängig nachgezählt: Einsätze von heute bis Ende nächster Woche, dazu höchstens drei spätere ohne Referent (60 Tage)
+  const uSoll = await p.evaluate((t) => { const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const d0 = new Date(t + "T12:00:00"), mo = new Date(d0); mo.setDate(d0.getDate() - ((d0.getDay() + 6) % 7)); const ende = new Date(mo); ende.setDate(mo.getDate() + 13); const bis60 = new Date(d0); bis60.setDate(d0.getDate() + 60);
+    const es = state.enriched.einsaetze.filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).map((e) => ({ d: h.toDateInput(e.datum), lead: e.personLookupId })).filter((e) => e.d >= t);
+    const fenster = es.filter((e) => e.d <= iso(ende)).length, spaeter = es.filter((e) => !e.lead && e.d > iso(ende) && e.d <= iso(bis60)).length;
+    return [Math.min(10, fenster), Math.min(3, spaeter)]; }, heute);
+  const uIst = await p.evaluate(() => { const c = document.getElementById("tmx-ueb-einsaetze"), wk = [...c.querySelectorAll(".tmx-wk")].map((x) => x.textContent); let spaet = 0, sp = false;
+    [...c.querySelector(".tmx-dcard-b").children].forEach((x) => { if (x.classList.contains("tmx-wk")) sp = /Später/.test(x.textContent); else if (x.classList.contains("tmx-drow") && sp) spaet++; });
+    return { alle: c.querySelectorAll(".tmx-drow").length, spaet, wk }; });
+  ok("U2 «Nächste Einsätze»: diese und nächste Woche, nach Woche gegliedert", uSoll[0] > 0 && uIst.alle - uIst.spaet === uSoll[0] && uIst.spaet === uSoll[1] && uIst.wk.some((x) => /Woche · KW \d+/.test(x)), { uSoll, uIst });
+  // Aufgaben: «Meine» sind Pendenzen mit mir als zuständiger Person und Kundenaufgaben mit meinem Kürzel, fällig bis in 14 Tagen
+  const aSoll = await p.evaluate((t) => { const d0 = new Date(t + "T12:00:00"); d0.setDate(d0.getDate() + 14); const bis = d0.getFullYear() + "-" + String(d0.getMonth() + 1).padStart(2, "0") + "-" + String(d0.getDate()).padStart(2, "0");
+    const tag = (v) => v ? String(v).slice(0, 10) : "", offen = (x) => !["erledigt", "geschlossen", "completed", "done", "closed"].includes(String(x || "").toLowerCase());
+    const pend = TM_DEMO.db.ProjektaufgabenTM.map((x) => x.fields).filter((a) => a.Status === "offen" && a.FaelligAm && tag(a.FaelligAm) <= bis);
+    const kunde = TM_DEMO.db.CRMTasks.map((x) => x.fields).filter((a) => offen(a.Status) && a.Deadline && tag(a.Deadline) <= bis);
+    const aktiv = new Set(state.enriched.projekte.filter((x) => !x.archiviert).map((x) => x.firmaLookupId)), firmaVon = (a) => { const c = TM_DEMO.db.CRMContacts.find((k) => String(k.id) === String(a.NameLookupId)); return c ? Number(c.fields.FirmaLookupId) : 0; };
+    return { ich: pend.filter((a) => Number(a.ZustaendigId) === 101).length + kunde.filter((a) => a.Leadbbz === "LB").length, alle: pend.length + kunde.filter((a) => aktiv.has(firmaVon(a))).length }; }, heute);
+  const aIst = () => p.evaluate(() => { const c = document.getElementById("tmx-ueb-aufgaben"); return [c.querySelector(".tmx-dcard-h b").firstChild.textContent.trim(), Number(c.querySelector(".cnt").textContent), c.querySelectorAll(".tmx-taskrow").length + (c.querySelector(".tmx-mehr") ? 1000 : 0)]; });
+  gleich("U3 «Meine Aufgaben»: was mir gehört und bald fällig ist", await aIst(), ["Meine Aufgaben", aSoll.ich, Math.min(aSoll.ich, 6) + (aSoll.ich > 6 ? 1000 : 0)]);
+  await p.click('#tmx-ueb-aufgaben .tmx-seg button:text-is("Alle")'); await p.waitForTimeout(100);
+  gleich("U4 «Alle»: alle Pendenzen und die Kundenaufgaben bei Firmen mit aktivem Projekt", await aIst(), ["Aufgaben", aSoll.alle, Math.min(aSoll.alle, 6) + (aSoll.alle > 6 ? 1000 : 0)]);
+  ok("U4a es gibt in der Prüfung etwas zu sehen", aSoll.ich > 0 && aSoll.alle >= aSoll.ich, aSoll);
+  // Abhaken wirkt wirklich: eine Kundenaufgabe erledigen und wieder öffnen
+  const uTask = await p.evaluate(() => { const cb = [...document.querySelectorAll("#tmx-ueb-aufgaben .tmx-taskrow input")].find((c) => /aufgToggle/.test(c.getAttribute("onchange"))); return cb ? Number(/\((\d+)\)/.exec(cb.getAttribute("onchange"))[1]) : 0; });
+  if (uTask) { await p.click('#tmx-ueb-aufgaben .tmx-taskrow input[onchange="TMX.aufgToggle(' + uTask + ')"]'); await ruhe(p);
+    gleich("U5 Abhaken in der Übersicht speichert", (await feld(p, "CRMTasks", uTask)).Status, "erledigt");
+    await p.evaluate((i) => TMX.aufgToggle(i), uTask); await ruhe(p); gleich("U5a und lässt sich zurücknehmen", (await feld(p, "CRMTasks", uTask)).Status, "offen");
+  } else ok("U5 in «Alle» steht eine Kundenaufgabe", false);
+  gleich("U6 Zeile «Bereit zur Abrechnung» nennt den Betrag und führt zu «Abrechnung»", [await p.evaluate(() => document.querySelector("#tmx-ueb-abr b").textContent), await (async () => { await p.click("#tmx-ueb-abr"); await p.waitForTimeout(120); return route(); })()], ["CHF 24’240", "abrechnen"]);
+  await p.evaluate(() => TMX.go("uebersicht")); await p.click("#tmx-ueb-einsaetze .tmx-drow >> nth=0"); await p.waitForTimeout(150);
+  gleich("U7 ein Einsatz führt in den Kalender, mit seinen Einzelheiten", [await route(), await p.evaluate(() => TMX.cal.mode), await p.evaluate(() => !!document.querySelector(".tmx-detail .tmx-dp-title"))], ["planen", "monat", true]);
+  await p.evaluate(() => { TMX.cal.sel = null; });
+
+  // Auswertung: Umsatz und Tabelle je Projekt
+  await p.evaluate(() => ctrl.navigate("auswertung")); await p.waitForTimeout(100);
+  gleich("W1 «Auswertung» zeigt den Umsatz und je aktives Projekt eine Zeile", await p.evaluate(() => [!!document.querySelector(".tmx-umsatz"), document.querySelectorAll(".tmx-awtab tbody tr").length, [...document.querySelectorAll(".tmx-awtab thead th")].map((x) => x.textContent)]),
+    [true, 4, ["Projekt", "Einsätze", "Konzeption", "Abgerechnet", "Noch nicht abgerechnet"]]);
+  await p.click(".tmx-awtab tbody tr >> nth=0"); await p.waitForTimeout(150);
+  gleich("W2 eine Zeile öffnet das Projekt", await route(), "projekt-detail");
+
   // Projektliste
   await p.click('.tm-nav .tm-nav-btn:visible:has(span:text-is("Projekte"))'); await p.waitForTimeout(120);
-  const liste = () => p.evaluate(() => ({ n: document.getElementById("tmx-pl-n").textContent, firmen: [...document.querySelectorAll(".tmx-ptab tr.grp")].map((r) => r.textContent.trim()), ids: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => Number(r.dataset.pid)) }));
-  gleich("P1 aktive Projekte, nach Firma gruppiert", await liste(), { n: "4", firmen: ["Alpen Logistik AG", "Beispielbank AG2 Projekte", "Muster Versicherung AG"], ids: [44, 42, 41, 43] });
+  const liste = () => p.evaluate(() => ({ n: document.getElementById("tmx-pl-n").textContent, firmen: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => r.querySelector("td.firma").textContent + (r.classList.contains("wdh") ? " (wie oben)" : "")), ids: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => Number(r.dataset.pid)) }));
+  gleich("P1 aktive Projekte: eine Zeile je Projekt, nach Firma geordnet, keine Zwischenzeilen", [await liste(), await p.evaluate(() => document.querySelectorAll(".tmx-ptab tbody tr:not(.click)").length), await p.evaluate(() => document.getElementById("tmx-pl-sub").textContent)],
+    [{ n: "4", firmen: ["Alpen Logistik AG", "Beispielbank AG", "Beispielbank AG (wie oben)", "Muster Versicherung AG"], ids: [44, 42, 41, 43] }, 0, "Projekte bei 3 Firmen"]);
+  ok("P1a jedes Projekt braucht nur eine Zeile", await p.evaluate(() => [...document.querySelectorAll(".tmx-ptab tr.click")].every((r) => r.getBoundingClientRect().height <= 46)));
   const jahre = await p.evaluate(() => [...new Set(state.enriched.projekte.filter((x) => !x.archiviert).flatMap(TMX.pJahre))].sort().reverse());
   gleich("P2 Jahres-Chips, neuestes Jahr zuerst", await p.evaluate(() => [...document.querySelectorAll(".tmx-jahre button")].map((b) => b.textContent)), ["Alle Jahre"].concat(jahre));
   ok("P3 das Jahr aus der Projektnummer zählt mit", jahre.includes("2026") && jahre.includes("2027") && !jahre.includes("2025"), jahre);
@@ -107,10 +154,18 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("P16 Wechsel zum Schwesterprojekt, die Kennzahlen klappen dabei nicht um", [await p.evaluate(() => state.selection.projektId), await p.evaluate(() => state.ui.pdKpiOpen)], [42, kpi]);
   await p.click(".tmx-back"); await p.waitForTimeout(150);
   gleich("P17 «Alle Projekte» führt zurück, die Suche steht noch", [await route(), await p.inputValue("#tmx-pl-q"), (await liste()).ids], ["projekte", "beispielbank", [42, 41]]);
-  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.grp .tmx-klink:text-is("Beispielbank AG")'); await p.waitForTimeout(150);
+  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.click[data-pid="42"] td.firma .tmx-klink'); await p.waitForTimeout(150);
   gleich("P18 der Firmenname in der Liste öffnet die Firma", [await route(), await p.evaluate(() => state.selection.firmaId)], ["firma-detail", 7]);
   await p.evaluate(() => TMX.go("projekte")); await p.click('.tmx-leiste [data-action="new-projekt"]'); await p.waitForTimeout(100);
   ok("P19 «+ Neues Projekt» öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("projekt-form"))); await p.evaluate(() => ctrl.closeModal());
+  // Sortieren mit einem Klick auf die Spalte
+  const sortiere = async (name) => { await p.click('.tmx-ptab thead .tmx-sortb:has-text("' + name + '")'); await p.waitForTimeout(80); return [(await liste()).ids, await p.evaluate(() => (document.querySelector(".tmx-ptab th[aria-sort]") || { textContent: "" }).textContent.replace(/[↑↓]/, "") + " " + (document.querySelector(".tmx-ptab th[aria-sort]") || { getAttribute: () => "" }).getAttribute("aria-sort"))]; };
+  gleich("P20 «Abzurechnen»: der grösste Betrag zuerst", await sortiere("Abzurechnen"), [[41, 42, 44, 43], "Abzurechnen descending"]);
+  gleich("P21 noch einmal: Reihenfolge umgekehrt", await sortiere("Abzurechnen"), [[43, 44, 42, 41], "Abzurechnen ascending"]);
+  const nextSoll = await p.evaluate((t) => state.enriched.projekte.filter((x) => !x.archiviert).map((x) => ({ id: x.id, n: (x.einsaetze || []).filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).map((e) => h.toDateInput(e.datum)).filter((d) => d >= t).sort()[0] || "9", titel: x.title }))
+    .sort((a, b) => a.n < b.n ? -1 : a.n > b.n ? 1 : a.titel.localeCompare(b.titel, "de")).map((x) => x.id), heute);
+  gleich("P22 «Nächster Einsatz»: der früheste zuerst", await sortiere("Nächster Einsatz"), [nextSoll, "Nächster Einsatz ascending"]);
+  gleich("P23 «Firma» stellt die Ordnung nach Firma wieder her, die Wahl bleibt beim Seitenwechsel", [await sortiere("Firma"), await (async () => { await p.evaluate(() => { TMX.go("uebersicht"); TMX.go("projekte"); }); return (await liste()).ids; })()], [[[44, 42, 41, 43], "Firma ascending"], [44, 42, 41, 43]]);
 
   // Firmenliste: ein Klick bis zur Firma
   await p.evaluate(() => ctrl.navigate("firmen")); await p.click('tr.fi-tbl-row[data-id="7"] td >> nth=0'); await p.waitForTimeout(150);
@@ -141,13 +196,14 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     let s = 0; state.enriched.einsaetze.forEach((e) => { if (aktiv.has(e.projektLookupId) && e.einsatzStatus !== "abgesagt" && offen(e) && e.personLookupId && (h.toDateInput(e.datum) < t || e.abrechnung === "zur Abrechnung")) s += e.totalBetrag || 0; });
     state.enriched.konzeption.forEach((k) => { if (aktiv.has(k.projektLookupId) && k.verrechenbar === "verrechenbar" && offen(k)) s += k.anzeigeBetrag || 0; }); return s; }, heute);
   gleich("Q2 Kachel «Bereit zur Abrechnung» stimmt mit der Nachrechnung", [await p.evaluate(() => document.querySelector(".tmx-stats.drei .tmx-stat-v").textContent), nachgerechnet], ["CHF 24’240", 24240]);
+  const nQ = await logLen(p);
   await p.click(".tmx-atab.bereit tbody tr:first-child .tmx-btn.pri"); await p.waitForTimeout(200);
   gleich("Q3 «Abrechnung erstellen» öffnet die bestehende Seite, angekreuzt ist das Bereite", [await route(), await p.evaluate(() => state.selection.projektId), await p.evaluate(() => [...document.querySelectorAll(".ae-e-cb")].map((c) => c.dataset.id + (c.checked ? " ja" : " nein"))), await p.evaluate(() => document.getElementById("ae-grand-total").textContent.trim()), await bereich()],
     ["abrechnung-erstellen", 41, ["15 ja", "1 ja", "6 ja", "10 nein", "19 nein"], "CHF 12'600.00", ["Abrechnung"]]);
   await p.evaluate(() => ctrl.aeSetTab("konzeption", 41)); await p.waitForTimeout(100);
   gleich("Q4 «Zurück» nennt «Abzurechnen», auch nach einem Reiterwechsel", await p.evaluate(() => document.querySelector(".ae-back").textContent), "← Abzurechnen");
   await p.click(".ae-back"); await p.waitForTimeout(150);
-  gleich("Q5 «Zurück» führt wieder zu «Abzurechnen», nichts wurde gespeichert", [await route(), (await bereit()).length, await logLen(p)], ["abrechnen", 4, 0]);
+  gleich("Q5 «Zurück» führt wieder zu «Abzurechnen», nichts wurde gespeichert", [await route(), (await bereit()).length, (await logLen(p)) - nQ], ["abrechnen", 4, 0]);
   await p.evaluate(() => ctrl.openProjekt(41)); await p.click('[data-action="open-abrechnung"]'); await p.waitForTimeout(200);
   gleich("Q6 aus dem Projekt bleibt die Seite wie bisher: nichts angekreuzt, zurück ins Projekt", [await route(), await p.evaluate(() => document.querySelectorAll(".ae-e-cb:checked").length), await p.evaluate(() => /Führung im Wandel/.test(document.querySelector(".ae-back").textContent))], ["abrechnung-erstellen", 0, true]);
   await p.evaluate(() => ctrl.navigate("abrechnen")); await p.waitForTimeout(100);
@@ -253,7 +309,55 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.click("#tmx-capture"); await p.click('#tmx-menu button:has(b:text-is("Aufwand"))'); await p.waitForTimeout(80);
   ok("F3 Menü «Erfassen» → Aufwand öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("konzeption-form"))); await p.evaluate(() => ctrl.closeModal());
 
-  // Kalender
+  // Kalender: Monat ist der Anfang, dazu Woche, Quartal und Jahr
+  await p.evaluate(() => { TMX.cal.sel = null; TMX.cal.tag = null; TMX.cal.anchor = null; TMX.cal.mode = "monat"; TMX.go("planen"); }); await p.waitForTimeout(100);
+  const MON = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], jetzt = new Date(), jj = jetzt.getFullYear(), mm = jetzt.getMonth();
+  const kal = () => p.evaluate(() => ({ titel: document.querySelector(".tmx-toolbar .tmx-title").textContent, meta: document.querySelector(".tmx-toolbar .tmx-meta").textContent, modi: [...document.querySelectorAll(".tmx-toggle button")].map((b) => b.textContent + (b.classList.contains("active") ? "*" : "")) }));
+  // Unabhängig gezählt aus den Daten der bestehenden App
+  const tageSoll = (von, bis, person) => p.evaluate(([a, b, w]) => { const m = {}; state.enriched.einsaetze.forEach((e) => { const d = h.toDateInput(e.datum); if (["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus) || d < a || d > b) return;
+    if (w && e.personLookupId !== w && e.coPersonLookupId !== w) return; m[d] = (m[d] || 0) + 1; }); const r = {}; Object.keys(m).sort().forEach((d) => { r[d] = m[d]; }); return r; }, [von, bis, person || 0]);
+  const iso = (y, m, d) => { const x = new Date(y, m, d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  const summe = (m) => Object.values(m).reduce((a, b) => a + b, 0), wort = (n) => n + (n === 1 ? " Einsatz" : " Einsätze");
+  const mSoll = await tageSoll(iso(jj, mm, 1), iso(jj, mm + 1, 0));
+  gleich("KA1 der Kalender beginnt im Monat, mit vier Ansichten", await kal(), { titel: MON[mm] + " " + jj, meta: wort(summe(mSoll)), modi: ["Woche", "Monat*", "Quartal", "Jahr"] });
+  gleich("KA2 im Monat steht jeder Einsatz als Zeile am richtigen Tag (höchstens drei je Tag, der Rest als «weitere»)", await p.evaluate(() => { const m = {}; document.querySelectorAll(".tmx-mg .tmx-mc:not(.out)").forEach((c) => { const d = /calDay\('([^']+)'/.exec(c.querySelector(".tmx-mc-d").getAttribute("onclick"))[1], n = c.querySelectorAll(".tmx-ev").length, mehr = c.querySelector(".tmx-mc-mehr");
+    if (n) m[d] = n + (mehr ? Number(/\d+/.exec(mehr.textContent)[0]) : 0); }); return m; }), mSoll);
+  ok("KA2a ein Eintrag nennt Kunde, Projekt und Person", await p.evaluate(() => { const e = document.querySelector(".tmx-mg .tmx-ev"); return !!e && !!e.querySelector(".f").textContent && !!e.querySelector(".t").textContent && !!e.querySelector(".p").textContent && !!e.title; }));
+  gleich("KA3 Personen als Auswahlliste statt als Knopfreihe", await p.evaluate(() => [[...document.querySelectorAll("#tmx-cal-wer option")].map((o) => o.textContent).slice(0, 2), document.querySelectorAll("#tmx-cal-wer option").length === TMX.u.team().length + 1, document.querySelectorAll(".tmx-fchip, .tmx-filter").length]), [["Alle Personen", "Meine Einsätze"], true, 0]);
+  await p.selectOption("#tmx-cal-wer", "103"); await p.waitForTimeout(100);
+  const m103 = await tageSoll(iso(jj, mm, 1), iso(jj, mm + 1, 0), 103);
+  gleich("KA4 die Auswahl einer Person zeigt nur ihre Einsätze", [(await kal()).meta, await p.evaluate(() => document.querySelectorAll(".tmx-mg .tmx-mc:not(.out) .tmx-ev").length), await p.inputValue("#tmx-cal-wer")], [wort(summe(m103)) + " · nur Sara Vogt", summe(m103), "103"]);
+  await p.selectOption("#tmx-cal-wer", "0"); await p.waitForTimeout(100);
+  const einTag = Object.keys(mSoll).sort()[0];
+  await p.click('.tmx-mg .tmx-mc-d[onclick*="' + einTag + '"]'); await p.waitForTimeout(100);
+  gleich("KA5 ein Klick auf den Tag zeigt rechts seine Einsätze", await p.evaluate(() => [document.querySelectorAll("#tmx-cal-seite .tmx-tagliste .tmx-card").length, /\d\d\.\d\d\.\d{4}/.test(document.querySelector("#tmx-cal-seite .tmx-dp-head").textContent), document.querySelectorAll(".tmx-mg .tmx-mc.sel").length]), [mSoll[einTag], true, 1]);
+  await p.click("#tmx-cal-seite .tmx-tagliste .tmx-card >> nth=0"); await p.waitForTimeout(100);
+  ok("KA6 ein Klick auf den Einsatz zeigt seine Einzelheiten", await p.evaluate(() => !!document.querySelector("#tmx-cal-seite .tmx-dp-title") && !document.querySelector("#tmx-cal-seite .tmx-tagliste")));
+  await p.click("#tmx-cal-seite .tmx-x"); await p.waitForTimeout(80); await p.click("#tmx-cal-seite .tmx-x"); await p.waitForTimeout(80);
+  ok("KA6a schliessen führt zurück zur Tagesliste und dann zum Kalender", await p.evaluate(() => !document.getElementById("tmx-cal-seite")));
+  await p.click('.tmx-toggle button:text-is("Quartal")'); await p.waitForTimeout(100);
+  const q0 = Math.floor(mm / 3) * 3, qSoll = await tageSoll(iso(jj, q0, 1), iso(jj, q0 + 3, 0));
+  const klein = () => p.evaluate(() => { const m = {}; document.querySelectorAll(".tmx-mk-d").forEach((b) => { const d = /calDay\('([^']+)'/.exec(b.getAttribute("onclick"))[1], n = b.classList.contains("n3") ? 3 : b.classList.contains("n2") ? 2 : b.classList.contains("n1") ? 1 : 0; if (n) m[d] = n; }); return m; });
+  const stufen = (m) => { const r = {}; Object.keys(m).forEach((d) => { r[d] = Math.min(3, m[d]); }); return r; };
+  gleich("KA7 Quartal: drei Monate, die Farbe eines Tages zeigt die Anzahl Einsätze", [await kal(), await p.evaluate(() => [...document.querySelectorAll(".tmx-mk-h b")].map((b) => b.textContent)), await klein(), await p.evaluate(() => /Einsätze je Tag/.test(document.querySelector(".tmx-callegende").textContent))],
+    [{ titel: (q0 / 3 + 1) + ". Quartal " + jj, meta: MON[q0] + " bis " + MON[q0 + 2] + " · " + wort(summe(qSoll)), modi: ["Woche", "Monat", "Quartal*", "Jahr"] }, [MON[q0], MON[q0 + 1], MON[q0 + 2]], stufen(qSoll), true]);
+  ok("KA7a ein Tag ohne Referent ist zusätzlich umrandet, jeder Tag sagt seinen Inhalt auch ohne Farbe", await p.evaluate(() => { const offen = new Set(TMX.u.einsaetze().filter((x) => !x.lead).map((x) => x.d)); return [...document.querySelectorAll(".tmx-mk-d")].every((b) => { const d = /calDay\('([^']+)'/.exec(b.getAttribute("onclick"))[1]; return b.classList.contains("open") === offen.has(d) && /\d+ Eins(atz|ätze)/.test(b.getAttribute("aria-label")); }); }));
+  await p.click(".tmx-nav3 button >> nth=0"); await p.waitForTimeout(80);
+  const qv = q0 === 0 ? [4, jj - 1] : [q0 / 3, jj];
+  gleich("KA8 «zurück» blättert ein Quartal, «Heute» kommt wieder", [(await kal()).titel, await (async () => { await p.click('.tmx-nav3 button:text-is("Heute")'); await p.waitForTimeout(80); return (await kal()).titel; })()], [qv[0] + ". Quartal " + qv[1], (q0 / 3 + 1) + ". Quartal " + jj]);
+  await p.click('.tmx-toggle button:text-is("Jahr")'); await p.waitForTimeout(100);
+  const jSoll = await tageSoll(jj + "-01-01", jj + "-12-31");
+  gleich("KA9 Jahr: zwölf Monate auf einen Blick", [await kal(), await p.evaluate(() => document.querySelectorAll(".tmx-mk").length), await klein()], [{ titel: "Jahr " + jj, meta: wort(summe(jSoll)), modi: ["Woche", "Monat", "Quartal", "Jahr*"] }, 12, stufen(jSoll)]);
+  await p.click(".tmx-nav3 button >> nth=2"); await p.waitForTimeout(80);
+  gleich("KA10 «weiter» blättert ein Jahr", (await kal()).titel, "Jahr " + (jj + 1));
+  await p.click('.tmx-nav3 button:text-is("Heute")'); await p.click('.tmx-mk-h:has(b:text-is("März"))'); await p.waitForTimeout(100);
+  gleich("KA11 ein Klick auf den Monatsnamen öffnet den Monat", [(await kal()).titel, (await kal()).modi[1]], ["März " + jj, "Monat*"]);
+  const kwText = await p.evaluate(() => document.querySelector(".tmx-mg-w > .kw").textContent); await p.click(".tmx-mg-w > .kw >> nth=0"); await p.waitForTimeout(100);
+  gleich("KA12 ein Klick auf die Kalenderwoche öffnet die Woche", [(await kal()).titel, (await kal()).modi[0], await p.evaluate(() => document.querySelectorAll(".tmx-week .tmx-day").length)], ["KW " + kwText, "Woche*", 7]);
+  await p.evaluate(() => TMX.calNav(0)); await p.waitForTimeout(80);
+  ok("KA13 Woche: Karten nennen die Namen, ohne Kreise mit Kürzeln", await p.evaluate(() => document.querySelectorAll(".tmx-week .tmx-card .tmx-av").length === 0 && [...document.querySelectorAll(".tmx-week .tmx-card")].every((c) => !!c.querySelector(".tmx-card-p") || !!c.querySelector(".tmx-card-f"))));
+  await p.evaluate(() => TMX.calMode("monat"));
+
   await p.evaluate(() => { TMX.go("planen"); TMX.calSel(2); });
   await p.click('.tmx-detail .tmx-btn.blue:has-text("Zusage bestätigen")'); await ruhe(p);
   gleich("G1 Zusage bestätigt", (await feld(p, "EinsaetzeTM", 2)).ZusageLeadTM, true);
@@ -277,7 +381,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
 
   // Projekt
   await p.evaluate(() => ctrl.openProjekt(42));
-  gleich("H1 Reiter im Projekt", await p.evaluate(() => [...document.querySelectorAll(".pd-tabs-wrap .pd-tab")].map((b) => b.textContent.replace(/\s*\(\d+\)/, "").trim())), ["Überblick", "Einsätze", "Aufwand", "Plan & Aufgaben", "Aktivitäten", "Stammdaten"]);
+  gleich("H1 Reiter im Projekt", await p.evaluate(() => [...document.querySelectorAll(".pd-tabs-wrap .pd-tab")].map((b) => b.textContent.replace(/\s*\(\d+\)/, "").trim())), ["Überblick", "Einsätze", "Aufwand", "Plan & Aufgaben", "Notizen", "Stammdaten"]);
   await p.evaluate(() => TMX.pdSet("planauf"));
   await p.fill("#tmx-a-titel", "Prüfpendenz"); await p.fill("#tmx-a-due", heute); await p.click('.tmx-addrow .tmx-btn.pri'); await ruhe(p);
   const aNeu = await letzter(p, "ProjektaufgabenTM"), aid = Number(aNeu.id);
@@ -298,6 +402,17 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("H7 Kurstage gespeichert, Richtwert gerechnet", [(await feld(p, "ProjekteTM", 42)).KurstageNeuTM, (await feld(p, "ProjekteTM", 42)).KurstageUpdateTM, await p.evaluate(() => TMX.richtwert(42).v)], [3, 1, 10]);
   await p.fill("#tmx-k-neu", ""); await p.click('.tmx-dcard:has(#tmx-k-neu) .tmx-btn'); await ruhe(p);
   gleich("H8 leere Kurstage heissen «offen», nicht null", [(await feld(p, "ProjekteTM", 42)).KurstageNeuTM, await p.evaluate(() => TMX.richtwert(42).v)], [undefined, null]);
+  // Notizen im Projekt
+  await p.evaluate(() => TMX.pdSet("notizen")); await p.waitForTimeout(80);
+  gleich("H9 Reiter «Notizen»: Bemerkung zum Projekt und Notizen zum Projekt", await p.evaluate(() => [...document.querySelectorAll(".tmx-tab .tmx-box-h b")].map((b) => b.textContent)), ["Bemerkung zum Projekt", "Notizen zu diesem Projekt"]);
+  await p.click("#tmx-pn .tmx-box-h .tmx-btn.pri"); await p.waitForTimeout(100);
+  gleich("H10 «+ Notiz» öffnet das Formular für dieses Projekt", await p.evaluate(() => [document.querySelector(".tmx-modal-h b").textContent, /Beratungsgespräche 2027/.test(document.querySelector(".tmx-modal-h small").textContent), [...document.querySelectorAll("#tmx-ak-tags .tmx-chips button.on")].length]), ["Notiz zum Projekt erfassen", true, 1]);
+  await p.fill("#tmx-ak-text", "Projektnotiz aus der Prüfung."); await p.selectOption("#tmx-x-kontakt", "201"); await speichern(p);
+  gleich("H11 die Notiz ist beim Kunden gespeichert, dem Projekt zugeordnet, und steht im Reiter", [(await letzter(p, "CRMHistory")).Notizen, (await letzter(p, "CRMHistory")).TMProjektIds, await p.evaluate(() => /Projektnotiz aus der Prüfung/.test(document.getElementById("tmx-pn").textContent))], ["Projektnotiz aus der Prüfung.", ";42;", true]);
+  await p.evaluate(async () => { TM_DEMO.db.ProjekteTM.find((x) => String(x.id) === "42").fields.Bemerkungen = "Verrechnung quartalsweise.\nAnsprechperson: Frau Graf."; await ctrl.refresh(); TMX.pdNext = "notizen"; ctrl.openProjekt(42); }); await p.waitForTimeout(150);
+  gleich("H12 die Bemerkung aus den Stammdaten steht im Reiter «Notizen»", await p.evaluate(() => (document.querySelector("#tmx-pb .tmx-bem") || { textContent: "" }).textContent), "Verrechnung quartalsweise.\nAnsprechperson: Frau Graf.");
+  await p.click("#tmx-pb .tmx-box-h .tmx-btn"); await p.waitForTimeout(100);
+  ok("H13 «Bearbeiten» öffnet das bestehende Projektformular", await p.evaluate(() => !!document.getElementById("projekt-form"))); await p.evaluate(() => ctrl.closeModal());
 
   // Einsatz ohne Lead über das bestehende Formular
   const e0 = await anzahl(p, "EinsaetzeTM");
@@ -344,16 +459,27 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   console.log("B. Ohne die neuen Felder (Zustand vor den Anpassungen in SharePoint)");
   p = await oeffne("?felder=aus");
   gleich("L1 neue Teile sind aus, «ohne Referent» bleibt möglich", await p.evaluate(() => TMX.feat), { zeiten: false, zusagen: false, notizProjekte: false, richtwert: false, aufgaben: false, plan: false, leadOffen: true });
-  ok("L2 Übersicht ohne Pendenzen und ohne Zusagen", await p.evaluate(() => { const t = document.querySelector("#view-root").textContent; return !/Meine Pendenzen/.test(t) && !/Zusage/.test(t) && /Aufgaben bei Projektkunden/.test(t); }));
+  ok("L2 Übersicht ohne Zusagen, die Aufgaben kommen aus den Aufgaben beim Kunden", await p.evaluate(() => { const t = document.querySelector("#view-root").textContent; return !/Zusage/.test(t) && !!document.getElementById("tmx-ueb-einsaetze") && document.querySelectorAll("#tmx-ueb-aufgaben .tmx-taskrow").length > 0 && [...document.querySelectorAll("#tmx-ueb-aufgaben .tmx-taskrow input")].every((c) => /aufgToggle/.test(c.getAttribute("onchange"))); }));
   await p.evaluate(() => { TMX.go("planen"); TMX.calSel(2); });
   ok("L3 Kalender ohne Uhrzeit und ohne Zusage", await p.evaluate(() => { const d = document.querySelector(".tmx-detail"); return !d.querySelector(".tmx-time") && !/Zusage/.test(d.textContent) && /Besetzung/.test(d.textContent); }));
   await p.evaluate(() => ctrl.openProjekt(41));
-  gleich("L4 Reiter im Projekt ohne Plan und Aufgaben", await p.evaluate(() => [...document.querySelectorAll(".pd-tabs-wrap .pd-tab")].map((b) => b.textContent.replace(/\s*\(\d+\)/, "").trim())), ["Überblick", "Einsätze", "Aufwand", "Aktivitäten", "Stammdaten"]);
-  ok("L5 Überblick ohne Plan, Aufgaben und Richtwert", await p.evaluate(() => { const t = document.querySelector("#view-root").textContent; return !/Projektplan|Offene Aufgaben|Richtwert/.test(t) && /Letzte Aktivität beim Kunden/.test(t); }));
+  gleich("L4 die Reiter im Projekt sind dieselben wie mit den neuen Feldern", await p.evaluate(() => [...document.querySelectorAll(".pd-tabs-wrap .pd-tab")].map((b) => b.textContent.replace(/\s*\(\d+\)/, "").trim())), ["Überblick", "Einsätze", "Aufwand", "Plan & Aufgaben", "Notizen", "Stammdaten"]);
+  gleich("L5 Überblick: Plan aus den Einsätzen, Aufgaben und Notizen beim Kunden, kein Richtwert", await p.evaluate(() => [[...document.querySelectorAll(".tmx-ogrid .tmx-dcard-h b")].map((b) => b.firstChild.textContent.trim()), /Richtwert/.test(document.querySelector("#view-root").textContent), /\d von \d Einsätzen durchgeführt/.test(document.querySelector(".tmx-ogrid").textContent)]),
+    [["Nächste Einsätze", "Offene Aufgaben beim Kunden", "Projektplan", "Letzte Notiz beim Kunden"], false, true]);
+  await p.evaluate(() => TMX.pdSet("planauf")); await p.waitForTimeout(80);
+  const planSoll = await p.evaluate(() => ({ e: state.enriched.einsaetze.filter((e) => e.projektLookupId === 41 && !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).length,
+    a: TM_DEMO.db.CRMTasks.filter((t) => { const c = TM_DEMO.db.CRMContacts.find((k) => String(k.id) === String(t.fields.NameLookupId)); return c && String(c.fields.FirmaLookupId) === "7" && !["erledigt", "geschlossen"].includes(String(t.fields.Status || "").toLowerCase()); }).length }));
+  gleich("L5a «Plan & Aufgaben» ohne die Liste für den Plan: die Einsätze auf der Zeitachse, ein Hinweis, keine Knöpfe zum Erfassen", await p.evaluate(() => { const b = document.getElementById("tmx-pp"); return [b.querySelectorAll(".tmx-plan-t .dot").length, /PlanElementeTM/.test(b.querySelector(".tmx-fehlt").textContent), b.querySelectorAll(".tmx-box-h .tmx-btn").length, /Arbeitspaket|Gate/.test(b.querySelector(".tmx-legend").textContent)]; }), [planSoll.e, true, 0, false]);
+  gleich("L5b ohne die Liste für Pendenzen: die offenen Aufgaben beim Kunden, mit Hinweis", await p.evaluate(() => { const b = document.getElementById("tmx-pa"); return [b.querySelector(".tmx-box-h b").textContent, b.querySelectorAll(".tmx-taskrow").length, /ProjektaufgabenTM/.test(b.querySelector(".tmx-fehlt").textContent), !!document.getElementById("tmx-a-titel")]; }), ["Aufgaben beim Kunden", planSoll.a, true, false]);
+  ok("L5c es gibt in der Prüfung etwas zu sehen", planSoll.e > 0 && planSoll.a > 0, planSoll);
+  await p.click("#tmx-pa .tmx-box-h .tmx-btn.pri"); await p.waitForTimeout(80);
+  gleich("L5d «+ Aufgabe» öffnet das Formular für eine Aufgabe beim Kunden", await p.evaluate(() => [document.querySelector(".tmx-modal-h b").textContent, document.getElementById("tmx-x-firma").value]), ["Aufgabe erfassen", "7"]); await p.evaluate(() => TMX.close());
+  await p.click("#tmx-pp .tmx-fehlt .tmx-btn"); await p.waitForTimeout(80);
+  ok("L5e «Was fehlt genau?» öffnet den Stand der neuen Felder", await p.evaluate(() => (document.querySelector(".tmx-modal") || { getAttribute: () => "" }).getAttribute("aria-label") === "Stand der neuen Felder")); await p.evaluate(() => TMX.close());
   await p.evaluate(() => TMX.pdSet("notizen"));
-  ok("L6 Aktivitäten im Projekt zeigen den ganzen Kunden", await p.evaluate(() => /Aktivitäten beim Kunden/.test(document.querySelector("#view-root").textContent) && document.querySelectorAll(".tmx-note").length === 4));
+  ok("L6 Notizen im Projekt zeigen den ganzen Kunden und sagen das", await p.evaluate(() => { const b = document.getElementById("tmx-pn"); return b.querySelector(".tmx-box-h b").textContent === "Notizen beim Kunden" && /TMProjektIds/.test(b.querySelector(".tmx-fehlt").textContent) && b.querySelectorAll(".tmx-note").length === 4 && !!document.getElementById("tmx-pb"); }));
   n0 = await logLen(p);
-  await p.click('.tmx-box-h .tmx-btn.pri'); ok("L7 Aktivitätsformular ohne Projektwahl", await p.evaluate(() => !document.querySelector("#tmx-ak-tags .tmx-chips") && !!document.getElementById("tmx-ak-pb")));
+  await p.click('#tmx-pn .tmx-box-h .tmx-btn.pri'); ok("L7 Notizformular ohne Projektwahl", await p.evaluate(() => document.querySelector(".tmx-modal-h b").textContent === "Notiz zum Projekt erfassen" && !document.querySelector("#tmx-ak-tags .tmx-chips") && !!document.getElementById("tmx-ak-pb")));
   await p.fill("#tmx-ak-text", "Notiz ohne neue Felder."); await p.selectOption("#tmx-x-kontakt", "201"); await speichern(p);
   lg = await logAb(p, n0);
   gleich("L8 Aktivität gespeichert, ohne das neue Feld anzufassen", [(await letzter(p, "CRMHistory")).Notizen, lg.some((l) => "TMProjektIds" in (l.body.fields || l.body)), await formFehler(p)], ["Notiz ohne neue Felder.", false, ""]);
@@ -413,6 +539,38 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const zAlt = await alt.evaluate(zahlen); await alt.close();
   ok("N1 Projekte, Einsätze, Aufwand und Abrechnungen rechnen in beiden Fassungen gleich", zPilot === zAlt && JSON.parse(zAlt).e.length === 19 && JSON.parse(zAlt).p.length === 5, { pilot: zPilot.length, alt: zAlt.length });
 
+  // ═══ F. Scrollen: der untere Teil jeder Seite ist erreichbar ═════════
+  // Geprüft mit dem echten Mausrad in einem niedrigen Fenster. Ein Aufruf von scrollTo würde eine gesperrte Seite nicht bemerken.
+  console.log("F. Scrollen mit dem Mausrad");
+  for (const [w, hh] of [[1280, 520], [390, 560]]) {
+    p = await oeffne("", w, hh);
+    // Das letzte Element der Seite: liegt es im Fenster, und liegt nichts darüber (zum Beispiel die Leiste am unteren Rand)?
+    const lage = (sel) => p.evaluate((q) => { const e = [...document.querySelectorAll(q)].filter((x) => x.getBoundingClientRect().height > 0).pop(); if (!e) return null; const r = e.getBoundingClientRect(), o = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.bottom - 3);
+      return { unten: Math.round(r.bottom), frei: !!o && (e.contains(o) || o.contains(e)) }; }, sel);
+    const rollt = async (name, fn, sel) => { await p.evaluate(fn); await p.waitForTimeout(200); const vor = await lage(sel);
+      await p.mouse.move(Math.round(w / 2), Math.round(hh / 2)); for (let i = 0; i < 14; i++) { await p.mouse.wheel(0, 1200); await p.waitForTimeout(30); } await p.waitForTimeout(200);
+      const nach = await lage(sel);
+      ok("X1 " + name + ": das Ende der Seite ist mit dem Mausrad erreichbar (" + w + " × " + hh + ")", !!vor && !!nach && vor.unten > hh && nach.unten <= hh && nach.frei, { vor, nach }); };
+    await rollt("Übersicht", () => TMX.go("uebersicht"), ".tmx-start .tmx-dcard");
+    gleich("X4 wird die Seite neu gezeichnet, bleibt die Stelle stehen: Übersicht (" + w + " px)", await (async () => { const a = await p.evaluate(() => document.querySelector(".tmx-dash").scrollTop); await p.evaluate(() => ctrl.render()); await p.waitForTimeout(80); return [a > 0, (await p.evaluate(() => document.querySelector(".tmx-dash").scrollTop)) === a]; })(), [true, true]);
+    await rollt("Projektliste mit 49 Projekten", () => { const b = state.enriched.projekte.filter((x) => !x.archiviert), neu = []; for (let i = 0; i < 45; i++) neu.push(Object.assign({}, b[i % b.length], { id: 900 + i, title: "Zusatzprojekt " + (i + 1), firmaName: "Firma " + String.fromCharCode(65 + (i % 9)), firmaLookupId: 0 }));
+      state.enriched.projekte = state.enriched.projekte.concat(neu); TMX.go("projekte"); }, ".tmx-ptab tr.click");
+    gleich("X2 die lange Liste zeigt alle Projekte (" + w + " px)", await p.evaluate(() => [document.querySelectorAll(".tmx-ptab tr.click").length, document.getElementById("tmx-pl-n").textContent]), [49, "49"]);
+    await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(300);
+    await rollt("Abrechnung", () => ctrl.navigate("abrechnen"), ".tmx-atab.letzte tbody tr");
+    await rollt("Auswertung", () => ctrl.navigate("auswertung"), ".tmx-awtab tbody tr");
+    await rollt("Projekt, Überblick", () => ctrl.openProjekt(41), ".tmx-ogrid .tmx-dcard");
+    await rollt("Projekt, Plan & Aufgaben", () => TMX.pdSet("planauf"), "#tmx-pa");
+    const stelle = async (sel) => { const a = await p.evaluate((q) => document.querySelector(q).scrollTop, sel); await p.evaluate(() => ctrl.render()); await p.waitForTimeout(80); return [a > 0, (await p.evaluate((q) => document.querySelector(q).scrollTop, sel)) === a]; };
+    gleich("X4 wird die Seite neu gezeichnet, bleibt die Stelle stehen: Projekt (" + w + " px)", await stelle(".pd-main.tmx-frei"), [true, true]);
+    ok("X5 die Reiter bleiben beim Scrollen oben sichtbar (" + w + " px)", await p.evaluate(() => { const r = document.querySelector(".pd-tabs-wrap").getBoundingClientRect(), m = document.querySelector(".pd-main").getBoundingClientRect(); return Math.abs(r.top - m.top) <= 1; }));
+    await rollt("Projekt, Notizen", () => TMX.pdSet("notizen"), "#tmx-pn");
+    await rollt("Kalender, Monat", () => { TMX.cal.mode = "monat"; TMX.go("planen"); }, ".tmx-callegende");
+    await rollt("Kalender, Jahr", () => TMX.calMode("jahr"), ".tmx-mk");
+    gleich("X3 keine Fehler (" + w + " × " + hh + ")", p.fehler, []);
+    await p.close();
+  }
+
   // ═══ E. Darstellung in vier Breiten ═══════════════════════════════════
   console.log("E. Darstellung");
   for (const w of [1440, 1280, 1000, 390]) {
@@ -423,7 +581,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await sicht("uebersicht", () => TMX.go("uebersicht")); await sicht("firmen", () => TMX.go("firmen")); await sicht("firma", () => ctrl.openFirma(7));
     await sicht("projekte", () => TMX.go("projekte")); await sicht("abrechnen", () => ctrl.navigate("abrechnen")); await sicht("abrechnung-erstellen", () => TMX.abrStart(41));
     await sicht("projekt", () => ctrl.openProjekt(41));
-    ok("O0 Projektseite zeigt das Projekt und den Weg zurück (" + w + " px)", await p.evaluate(() => { const b = document.querySelector(".tmx-back"), m = document.querySelector(".pd-main"); return !!b && b.getBoundingClientRect().width > 0 && !!m && m.getBoundingClientRect().width > 0; })); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("kalender", () => { TMX.go("planen"); });
+    ok("O0 Projektseite zeigt das Projekt und den Weg zurück (" + w + " px)", await p.evaluate(() => { const b = document.querySelector(".tmx-back"), m = document.querySelector(".pd-main"); return !!b && b.getBoundingClientRect().width > 0 && !!m && m.getBoundingClientRect().width > 0; })); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("notizen", () => TMX.pdSet("notizen")); await sicht("auswertung", () => ctrl.navigate("auswertung")); await sicht("kalender", () => { TMX.go("planen"); });
+    await sicht("kalender-tag", () => TMX.calDay(TMX.u.today())); await sicht("kalender-quartal", () => TMX.calMode("quartal")); await sicht("kalender-jahr", () => TMX.calMode("jahr")); await sicht("kalender-woche", () => TMX.calMode("woche")); await p.evaluate(() => TMX.calMode("monat"));
     await sicht("kalender-wahl", () => TMX.calSel(1)); await sicht("einsaetze", () => ctrl.navigate("einsaetze")); await sicht("abrechnungen", () => ctrl.navigate("abrechnungen"));
     await sicht("form-aktivitaet", () => TMX.aktOpen({ firmaId: 7 })); await p.evaluate(() => TMX.close()); await sicht("ansicht-kontakt", () => TMX.kontaktShow(201));
     ok("O1 Kontakt-Ansicht passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; })); await p.evaluate(() => TMX.close()); await sicht("form-kontakt", () => TMX.kontaktOpen({ id: 201 }));

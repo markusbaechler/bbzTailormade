@@ -30,7 +30,7 @@ Die Kalenderregel aus Bauplan 0.4 gilt weiter: Der Kalender zeigt alle Einsätze
 | Einschalten neuer Teile | Je Schritt nach Freigabe | Jeder Teil schaltet sich selbst ein, sobald seine Felder vorhanden sind |
 | Aktivität ohne Kontakt | Erlauben, CRM-App anpassen | Zurückgestellt. Der Kontakt bleibt Pflicht wie in der CRM-App |
 | CRM-Feld «Projektbezug» | Weder lesen noch schreiben | Das Formular «Aktivität» schreibt es wie die CRM-App |
-| Auswertung | Eigener Reiter «Auswerten» | Teil der Übersicht, mit wählbarem Zeitraum |
+| Auswertung | Eigener Reiter «Auswerten» | Unterseite «Auswertung» im Bereich «Projekte», mit wählbarem Zeitraum |
 | Stufe 0 (Test-Site, Schreibversuche) | Voraussetzung | Entfällt. Ersatz: Schreibsperre im Pilot und Prüfungen gegen einen nachgebauten SharePoint |
 | Übernahme auf `main` | Offen | Claude Code erstellt den Pull Request und führt ihn zusammen. Er enthält nur Neues |
 
@@ -47,10 +47,10 @@ Die Reihenfolge folgt dem Weg eines Auftrags.
 
 | Bereich | Inhalt |
 |---|---|
-| **Übersicht** | Kennzahlen, nächste Einsätze, offene Punkte, Auswertung je Projekt mit Zeitraum |
+| **Übersicht** | Nächste Einsätze (diese und nächste Woche), fällige Aufgaben («Meine» oder «Alle»), eine Zeile «Bereit zur Abrechnung» |
 | **Firmen** | Firmenliste, Firmenseite mit Stammdaten, Kontakten, Aufgaben und Aktivitäten |
-| **Projekte** | Projektliste, Projektseite mit den Reitern «Überblick», «Plan & Aufgaben», «Aktivitäten». Unterseiten «Einsätze» und «Aufwand» über alle Projekte |
-| **Kalender** | Woche und Monat, Zuteilen, Zusagen, Uhrzeiten, «Referent gesucht» |
+| **Projekte** | Projektliste, Projektseite mit den Reitern «Überblick», «Einsätze», «Aufwand», «Plan & Aufgaben», «Notizen», «Stammdaten». Unterseiten «Einsätze», «Aufwand» und «Auswertung» über alle Projekte |
+| **Kalender** | Monat (Anfang), Woche, Quartal und Jahr. Auswahl der Person, Zuteilen, Zusagen, Uhrzeiten, «Referent offen» |
 | **Abrechnung** | «Abzurechnen»: was sich jetzt abrechnen lässt. «Erstellt»: alle Abrechnungen |
 
 Dazu kommen der Knopf **«+ Erfassen»** (Einsatz, Aufwand, Aktivität, Aufgabe, Kontakt, Firma) und das **Benutzermenü** hinter dem Kürzel oben rechts (Stand der neuen Felder, Daten neu laden, Abmelden).
@@ -71,7 +71,25 @@ Dazu kommen der Knopf **«+ Erfassen»** (Einsatz, Aufwand, Aktivität, Aufgabe,
 
 «Abrechnung erstellen» öffnet die bestehende Seite. Angekreuzt ist, was als bereit gezählt wurde. Gespeichert wird erst mit «Abrechnen» auf dieser Seite. Der Weg aus dem Projekt bleibt wie bisher, ohne Vorauswahl.
 
-Die Zahl «Durchgeführt, noch nicht abgerechnet» in der Übersicht gilt für den gewählten Zeitraum. «Bereit zur Abrechnung» gilt ohne Zeitraum. Die beiden Zahlen können sich deshalb unterscheiden.
+Die Zahl «Noch nicht abgerechnet» in der Auswertung gilt für den gewählten Zeitraum. «Bereit zur Abrechnung» gilt ohne Zeitraum. Die beiden Zahlen können sich deshalb unterscheiden.
+
+### Anpassungen nach dem zweiten Klicktest
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| Kalender: Monat zu wenig prominent, Quartal und Jahr gewünscht, Personen-Knöpfe unübersichtlich | Der Kalender beginnt im Monat. Jeder Einsatz steht mit Kunde, Projekt und Namen am Tag. Neu gibt es «Quartal» und «Jahr»: Die Farbe eines Tages zeigt die Anzahl Einsätze, ein Rahmen einen Einsatz ohne Referent. Ein Klick auf einen Tag zeigt rechts seine Einsätze. Die Personen stehen in einer Auswahlliste |
+| Übersicht: «Braucht Aufmerksamkeit» ist nur Rauschen | Die Liste, die Kacheln und die Tabelle je Projekt sind von der Startseite entfernt. Es bleiben «Nächste Einsätze», «Aufgaben» und eine Zeile zur Abrechnung. Umsatz und die Tabelle je Projekt stehen unter «Projekte → Auswertung» |
+| Projektliste unübersichtlich, Scrollen geht nicht | Eine Zeile je Projekt, ohne Zwischenzeilen je Firma, sortierbar nach Firma, Projekt, nächstem Einsatz und Betrag. Die Ursache des Scroll-Fehlers ist behoben (siehe unten) |
+| Projekt: Planung und Notizen fehlen | Die Reiter «Plan & Aufgaben» und «Notizen» sind immer da. Fehlt in SharePoint eine Liste, zeigt der Reiter, was heute schon geht, und nennt, was fehlt |
+
+| Begriff | Regel |
+|---|---|
+| **Aufgaben in der Übersicht** | Überfällig oder fällig in den nächsten 14 Tagen. «Meine»: Pendenzen, für die ich zuständig bin, und Aufgaben beim Kunden mit meinem Kürzel. «Alle»: alle Pendenzen und die Aufgaben bei Firmen mit einem aktiven Projekt |
+| **Plan ohne die Liste `PlanElementeTM`** | Der Plan zeigt die Einsätze des Projekts auf der Zeitachse. Eigene Schritte lassen sich nicht erfassen |
+| **Aufgaben ohne die Liste `ProjektaufgabenTM`** | Der Reiter zeigt die offenen Aufgaben beim Kunden (bestehende CRM-Liste). Sie lassen sich dort erfassen und abhaken |
+| **Notizen im Projekt** | Zwei Arten: die «Bemerkung zum Projekt» aus den Stammdaten und datierte Notizen. Eine Notiz wird als Aktivität beim Kunden gespeichert und steht auch auf der Firmenseite |
+
+**Scroll-Fehler.** Die bestehende App sperrt das Scrollen für jeden Bereich direkt unter dem Seitenrahmen. Die neuen Seiten (Übersicht, Projektliste, «Abzurechnen», Auswertung) waren davon betroffen: Der untere Teil war nicht erreichbar. Das ist behoben. Im Projekt scrollt in den neuen Reitern neu die ganze Seite, die Reiter bleiben oben stehen. Wird eine Seite neu gezeichnet, zum Beispiel nach dem Abhaken einer Aufgabe, bleibt die Stelle stehen.
 
 ## 3. Umfang und Schalter
 
@@ -82,10 +100,10 @@ Die Zahl «Durchgeführt, noch nicht abgerechnet» in der Übersicht gilt für d
 | Einsatz ohne Referent planen | Lead-Spalte `PersonLookupId0` ist kein Pflichtfeld | App verlangt weiterhin einen Lead |
 | Uhrzeiten im Kalender | `EinsaetzeTM.BeginnTM`, `EndeTM` | Einsätze erscheinen als Tageseinträge |
 | Zusagen der Referenten | `EinsaetzeTM.ZusageLeadTM`, `ZusageCoLeadTM` | keine Zusage-Anzeige |
-| Aktivität mit Projektbezug | `CRMHistory.TMProjektIds` | Das Projekt zeigt alle Aktivitäten des Kunden. Das Formular hat keine Projektwahl |
+| Notiz mit Projektbezug | `CRMHistory.TMProjektIds` | Das Projekt zeigt alle Notizen des Kunden und sagt das. Das Formular hat keine Projektwahl |
 | Richtwert Konzeption | `ProjekteTM.KurstageNeuTM`, `KurstageUpdateTM` | Auswertung ohne Richtwert |
-| Pendenzen je Projekt | Liste `ProjektaufgabenTM` | keine Pendenzen |
-| Projektplan | Liste `PlanElementeTM` | kein Plan |
+| Pendenzen je Projekt | Liste `ProjektaufgabenTM` | Der Reiter zeigt die Aufgaben beim Kunden |
+| Projektplan mit eigenen Schritten | Liste `PlanElementeTM` | Der Plan zeigt nur die Einsätze |
 
 Der Stand ist in der App sichtbar: Benutzermenü → «Stand der neuen Felder».
 
@@ -171,13 +189,14 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 
 | Block | Inhalt |
 |---|---|
-| A | Alle neuen Felder vorhanden: Navigation, Projektliste, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender mit Konfliktfall, Projekt, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
-| B | Ohne neue Felder: neue Teile sind aus, Bestehendes arbeitet, das Speichern einer Aktivität fasst das neue Feld nicht an |
+| A | Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
+| B | Ohne neue Felder: Die Reiter bleiben, der Plan zeigt die Einsätze, die Aufgaben kommen vom Kunden. Bestehendes arbeitet, das Speichern einer Notiz fasst das neue Feld nicht an |
 | C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
+| F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 5. Dezember 2026, nach dem ersten Klicktest: 160 Prüfungen bestanden.
+Stand 5. Dezember 2026, nach dem zweiten Klicktest: 231 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
 
 **Nicht geprüft**
 
@@ -192,7 +211,7 @@ Stand 5. Dezember 2026, nach dem ersten Klicktest: 160 Prüfungen bestanden.
 
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Zweiter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
+| 1 | Dritter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
 | 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
 | 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
 | 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |
