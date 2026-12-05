@@ -2,7 +2,7 @@
 
 **Stand 5. Dezember 2026 | Reduzierter Umfang | ersetzt Bauplan 0.3**
 **Gilt zusammen mit der Datenarchitektur 0.3 und den Änderungen in Abschnitt 7.**
-**Fassung 0.4.5:** Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
+**Fassung 0.4.6:** Einsätze dürfen ohne Lead geplant werden («Referent offen», siehe Schritt 2). Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
 
 ## Begriffe
 
@@ -130,9 +130,12 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 - Beide internen Personen dürfen die telefonische Zusage eines Netzwerkpartners erfassen. Externe haben keinen Login.
 - Wechselt die Person, wird die alte Zusage im selben Speichern zurückgesetzt.
 - Optionale Uhrzeiten für Beginn und Ende. Der Kalender unterscheidet «mit Uhrzeit» und «Zeit offen».
+- Ein Einsatz darf ohne Lead gespeichert werden, zum Beispiel wenn der Referent erst gesucht wird. Er heisst dann «Referent offen», ist im Kalender und im Projekt klar markiert und steht für alle sichtbar in der Liste «Referent gesucht». Die Person wird später im Einsatz zugeteilt. Heute verlangt die App zwingend einen Lead (`app.js`, Prüfung «Bitte Lead-Person wählen»).
+- «Referent offen» ergibt sich aus dem leeren Lead. Dafür braucht es keine neue Spalte.
+- Ein Einsatz ohne Lead lässt sich nicht in eine Abrechnung aufnehmen.
 - Schnellerfassung «Einsatz» und «Aufwand» von überall. Einstieg erst Kunde, dann Projekt. Aus einem geöffneten Projekt sind beide vorausgewählt.
 
-**Braucht aus der Microsoft-Umgebung:** vier Spalten auf EinsaetzeTM (`BeginnTM`, `EndeTM`, `ZusageLeadTM`, `ZusageCoLeadTM`), `EntraObjektId` auf CRMContacts. Stufe 0.7 ist abgeschlossen.
+**Braucht aus der Microsoft-Umgebung:** vier Spalten auf EinsaetzeTM (`BeginnTM`, `EndeTM`, `ZusageLeadTM`, `ZusageCoLeadTM`), `EntraObjektId` auf CRMContacts. Die Lead-Spalte auf EinsaetzeTM (`PersonLookupId0`) darf kein Pflichtfeld sein; ChatGPT prüft das im Spaltenexport und meldet das Ergebnis. Stufe 0.7 ist abgeschlossen.
 
 **Abnahme per Klick**
 
@@ -142,6 +145,8 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 | Beide ändern gleichzeitig denselben Einsatz | Hinweis statt stiller Überschreibung, die Eingabe bleibt erhalten |
 | Viele Firmen, mehrere gleichnamige Projekte | Schnellerfassung findet das richtige Projekt über Kunde und Projektnummer |
 | Einsatz mit Lead und Co-Lead abrechnen | Beträge und PDF unverändert gegenüber heute |
+| Einsatz ohne Lead erfassen, später eine Person zuteilen | Zuerst «Referent offen» im Kalender, im Projekt und unter «Referent gesucht». Nach der Zuteilung eine normale Karte mit «geplant» |
+| Einsatz ohne Lead abrechnen wollen | Die App nimmt ihn nicht in die Abrechnung auf und sagt warum |
 
 ### Schritt 3 · Gesprächsnotiz mit Projekt-Tags
 
