@@ -2,7 +2,7 @@
 
 **Stand 5. Dezember 2026 | Reduzierter Umfang | ersetzt Bauplan 0.3**
 **Gilt zusammen mit der Datenarchitektur 0.3 und den Änderungen in Abschnitt 7.**
-**Fassung 0.4.2:** Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
+**Fassung 0.4.3:** Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
 
 ## Begriffe
 
@@ -103,7 +103,7 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 ### Schritt 1 · Kalender, nur lesend
 
 - Woche und Monat umschaltbar. Start in der laufenden Woche.
-- Zeigt alle Einsätze mit Projekt, Kunde, Ort, Lead und Co-Lead. Ob auch andere Erfassungen mit Datum erscheinen, regelt Abschnitt 8, Punkt 5.
+- Zeigt nur Einsätze (Kategorie «Einsatz (Tag)» oder «Einsatz (Halbtag)») mit Projekt, Kunde, Ort, Lead und Co-Lead. Andere Erfassungen wie Vorbesprechungen oder Vorbereitungen erscheinen nicht.
 - Ein gemeinsamer Einsatz ist eine Karte mit beiden Personen. Parallele Einsätze sind getrennte Karten am selben Tag.
 - In der Woche stehen die Namen ausgeschrieben, im Monat als Kürzel mit Detailansicht.
 - Ein Klick öffnet den Einsatz mit Link zum Projekt.
@@ -273,7 +273,8 @@ Diese Tabelle ist der Auftrag an ChatGPT. «Folge» ergibt sich aus dem reduzier
 | 2 | Notiz ohne Kontakt erlauben? Geprüft: Die Firmenansicht der CRM-App zeigt solche Notizen heute nicht. Es braucht eine Anpassung der CRM-App in deren eigenem Repository. | erlauben und die CRM-App zusammen mit Schritt 3 anpassen. Claude Code braucht dafür Zugriff auf das Repository der CRM-App | Auftraggeber |
 | 3 | Ganztägige Einsätze separat führen? | nein, nur «mit Uhrzeit» und «Zeit offen» | Auftraggeber |
 | 4 | Der klickbare Entwurf liegt Claude Code nicht vor. | vor Schritt 1 übergeben | Auftraggeber |
-| 5 | Zeigt der Kalender nur Einsätze oder auch andere Erfassungen mit Datum, zum Beispiel eine Vorbesprechung? | auch andere Erfassungen mit Datum und Person, klar als solche gekennzeichnet | Auftraggeber, vor Schritt 1 |
+| 5 | Zeigt der Kalender nur Einsätze oder auch andere Erfassungen mit Datum, zum Beispiel eine Vorbesprechung? | **Entschieden: nur Einsätze.** Andere Erfassungen erzeugen zu viel Rauschen | Auftraggeber, entschieden |
+| 6 | Gibt es Durchführungen, die in der Kategorie «Stunde» oder «Pauschale» erfasst werden, zum Beispiel ein zweistündiges Webinar? Sie würden im Kalender fehlen. | vor Schritt 1 klären | Auftraggeber |
 
 ## 9. Lieferung und Abnahme je Schritt
 
