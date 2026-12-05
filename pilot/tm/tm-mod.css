@@ -558,3 +558,67 @@ body.tmx-mod {
   body.tmx-mod .tmx-krow { flex-wrap:wrap; } body.tmx-mod .tmx-krow .main { flex:1 1 60%; }
   body.tmx-mod #tmx-ich { min-width:0; width:min(300px, calc(100vw - 20px)); }
 }
+
+/* ── Projektliste, Abrechnung, Kontakt-Ansicht ── */
+body.tmx-mod {
+  .tmx-seite { height:100%; padding-top:10px; }
+  .tmx-leiste { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+  .tmx-suche { width:min(340px, 100%); flex:0 1 340px; background:var(--surface); }
+  .tmx-leiste-r { margin-left:auto; }
+  .tmx-jahre { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
+  .tmx-jahre button { min-height:32px; padding:4px 14px; font-weight:600; cursor:pointer; font-family:inherit; color:var(--ink-2); border:1px solid var(--line); }
+  .tmx-jahre button.on { color:#fff; }
+  /* Firma als Zwischenzeile, ihre Projekte darunter */
+  .tmx-ptab tr.grp td { padding-top:16px; padding-bottom:6px; border-bottom:1px solid var(--line); background:none; }
+  .tmx-ptab tr.grp .cnt { margin-left:8px; font-size:12.5px; color:var(--ink-3); }
+  .tmx-ptab tr.click { cursor:pointer; } .tmx-ptab tr.click:focus-visible td { background:var(--hover); }
+  .tmx-ptab td:first-child b { display:block; } .tmx-ptab td:first-child small { display:block; }
+  .tmx-ptab tr.click td:first-child { padding-left:34px; }
+  .tmx-ptab td.jahr { white-space:nowrap; } .tmx-ptab th.num, .tmx-ptab td.num, .tmx-atab th.num, .tmx-atab td.num { text-align:right; white-space:nowrap; }
+  .tmx-klink { border:none; background:none; padding:0; margin:0; font:inherit; font-weight:600; color:var(--accent-mid); cursor:pointer; text-align:left; }
+  .tmx-klink:hover { text-decoration:underline; }
+  .tmx-atab td small { display:block; } .tmx-atab td small.warn { color:var(--warn); }
+  .tmx-atab td.akt { text-align:right; width:1%; white-space:nowrap; } .tmx-atab td.akt .tmx-btn { min-height:34px; }
+  .tmx-atab tr.click { cursor:pointer; }
+  .tmx-stats.drei { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  /* Projektseite: Rückweg und Schwesterprojekte statt der Seitenspalte */
+  .pd-sidebar { display:none !important; }
+  .pd-mob-back { display:none !important; }
+  .tmx-pkopf { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; margin-bottom:10px; }
+  .tmx-back { border:none; background:none; padding:0; margin:0; font:600 13px var(--font-body); color:var(--accent-mid); cursor:pointer; }
+  .tmx-back:hover { text-decoration:underline; }
+  .tmx-geschw { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12.5px; color:var(--ink-3); }
+  /* Kontakt: Zeile öffnet die Ansicht */
+  .tmx-krow.klick { cursor:pointer; margin:0 -10px; padding:10px; border-radius:11px; transition:background .12s; }
+  .tmx-krow.klick:hover { background:var(--hover); }
+  .tmx-krow b .tmx-klink { color:var(--ink); font-size:14px; }
+  .tmx-ksec { margin-top:18px; padding-top:14px; border-top:1px solid var(--line-soft); }
+  .tmx-ksec h4 { margin:0 0 6px; font:700 14px var(--font-display); color:var(--ink); }
+  .tmx-ksec h4 .cnt { background:var(--hover); color:var(--ink-2); font:600 12px var(--font-body); padding:2px 9px; margin-left:4px; border-radius:99px; }
+  .tmx-kzeile { display:flex; align-items:baseline; justify-content:space-between; gap:12px; width:100%; padding:8px 10px; margin:0 -10px; width:calc(100% + 20px); border:none; background:none; border-radius:9px; font:inherit; text-align:left; cursor:pointer; color:var(--ink); }
+  .tmx-kzeile:hover { background:var(--hover); } .tmx-kzeile b { font-weight:600; font-size:14px; } .tmx-kzeile small { font-size:12.5px; color:var(--ink-3); white-space:nowrap; } .tmx-kzeile small.late { color:var(--crit); }
+  .tmx-row a { color:var(--accent-mid); text-decoration:none; } .tmx-row a:hover { text-decoration:underline; }
+}
+@media (max-width:899px) {
+  body.tmx-mod .tmx-stats.drei { grid-template-columns:1fr; }
+  body.tmx-mod .tmx-leiste-r { margin-left:0; }
+  body.tmx-mod .pd-proj-header { order:-1; }
+  /* Schmale Fenster: Tabellen werden zu gestapelten Zeilen, nichts muss seitlich geschoben werden */
+  body.tmx-mod :is(.tmx-ptab, .tmx-atab) { min-width:0; display:block; }
+  body.tmx-mod :is(.tmx-ptab, .tmx-atab) thead { display:none; }
+  body.tmx-mod :is(.tmx-ptab, .tmx-atab) tbody { display:block; }
+  body.tmx-mod :is(.tmx-ptab, .tmx-atab) tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; padding:12px 20px; border-bottom:1px solid var(--line-soft); }
+  body.tmx-mod :is(.tmx-ptab, .tmx-atab) td { display:block; padding:0 !important; border:none !important; width:auto !important; }
+  body.tmx-mod .tmx-ptab tr.grp { display:block; padding:14px 20px 6px; border-bottom:1px solid var(--line); }
+  body.tmx-mod .tmx-ptab :is(td.jahr, td.bar) { display:none; }
+  body.tmx-mod .tmx-ptab tr.click td:nth-child(1) { grid-column:1 / -1; }
+  body.tmx-mod .tmx-ptab tr.click td:nth-child(4) { font-size:12.5px; color:var(--ink-3); }
+  body.tmx-mod .tmx-ptab tr.click td:nth-child(4)::before { content:"Nächster Einsatz: "; }
+  body.tmx-mod .tmx-ptab tr.click td.num { font-size:12.5px; }
+  body.tmx-mod .tmx-atab.bereit td:nth-child(1) { grid-column:1 / -1; }
+  body.tmx-mod .tmx-atab.bereit td.akt { grid-column:1 / -1; text-align:left; margin-top:8px; }
+  body.tmx-mod .tmx-atab.letzte td:nth-child(1) { font-size:12.5px; color:var(--ink-3); }
+  body.tmx-mod .tmx-atab.letzte td:nth-child(2) { grid-column:1 / -1; grid-row:2; }
+  body.tmx-mod .tmx-atab.letzte td:nth-child(3) { grid-column:1; grid-row:3; margin-top:4px; }
+  body.tmx-mod .tmx-atab.letzte td.num { grid-column:2; grid-row:1; }
+}

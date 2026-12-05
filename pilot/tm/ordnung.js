@@ -2,11 +2,15 @@
 (() => {
 "use strict";
 const X = window.TMX;
-const ABR = [["einsaetze", "Einsätze"], ["konzeption", "Aufwand"], ["abrechnungen", "Abrechnungen"]];
-const isAbr = (r) => ABR.some((a) => a[0] === r);
+// Zwei Bereiche haben Unterseiten. Die Leiste über der Seite wechselt zwischen ihnen.
+// Einsätze und Aufwand über alle Projekte gehören zu «Projekte», «Abrechnung» zeigt nur, was mit Abrechnen zu tun hat.
+const GRUPPEN = [
+  { key: "projekte", titel: "Projekte", teile: [["projekte", "Alle Projekte"], ["einsaetze", "Einsätze"], ["konzeption", "Aufwand"]] },
+  { key: "abr", titel: "Abrechnung", teile: [["abrechnen", "Abzurechnen"], ["abrechnungen", "Erstellt"]] }
+];
+const gruppe = (r) => GRUPPEN.find((g) => g.teile.some((t) => t[0] === r)) || null;
 const FOLGE = ['[data-xroute="uebersicht"]', '[data-route="firmen"]', '[data-route="projekte"]', '[data-xroute="planen"]', '[data-xgroup="abr"]'];
-X.adminLast = "einsaetze";
-X.admin = () => ctrl.navigate(X.adminLast);
+X.admin = () => ctrl.navigate("abrechnen");
 
 const init0 = X.init;
 X.init = async () => {
@@ -29,16 +33,16 @@ X.init = async () => {
 };
 
 const chrome = () => {
-  const r = state.filters.route, abr = isAbr(r);
-  document.body.classList.toggle("tmx-abr", abr);
-  if (abr) X.adminLast = r;
+  const r = state.filters.route, g = gruppe(r);
+  document.body.classList.toggle("tmx-abr", !!g); // Leiste sichtbar
+  const abr = (g && g.key === "abr") || r === "abrechnung-erstellen";
   document.querySelectorAll("[data-xgroup]").forEach((b) => b.classList.toggle("active", abr));
-  // Die Firmenseite gehört zum Bereich «Firmen», das Erstellen einer Abrechnung zum Bereich «Projekte»
-  const heim = r === "firma-detail" ? "firmen" : r === "abrechnung-erstellen" || r === "projekt-detail" ? "projekte" : null;
-  if (heim) document.querySelectorAll(".tm-nav-btn[data-route], .tm-bn-item[data-route]").forEach((b) => b.classList.toggle("active", b.dataset.route === heim));
+  // Unterseiten und Einzelseiten zeigen ihren Bereich in der Navigation
+  const heim = r === "firma-detail" ? "firmen" : (g && g.key === "projekte") || r === "projekt-detail" ? "projekte" : null;
+  if (heim || abr) document.querySelectorAll(".tm-nav-btn[data-route], .tm-bn-item[data-route]").forEach((b) => b.classList.toggle("active", b.dataset.route === heim));
   const sub = document.getElementById("tmx-sub");
-  if (sub) { sub.hidden = !abr;
-    sub.innerHTML = abr ? '<span class="tmx-sub-l">Abrechnung</span><span class="tmx-sub-n">über alle Projekte</span><div class="tmx-seg" role="tablist">' + ABR.map((a) => '<button class="' + (a[0] === r ? "active" : "") + '"' + (a[0] === r ? ' aria-current="page"' : "") + ' onclick="ctrl.navigate(\'' + a[0] + "')\">" + a[1] + "</button>").join("") + "</div>" : ""; }
+  if (sub) { sub.hidden = !g;
+    sub.innerHTML = g ? '<span class="tmx-sub-l">' + g.titel + '</span><div class="tmx-seg" role="tablist">' + g.teile.map((a) => '<button class="' + (a[0] === r ? "active" : "") + '"' + (a[0] === r ? ' aria-current="page"' : "") + ' onclick="ctrl.navigate(\'' + a[0] + "')\">" + a[1] + "</button>").join("") + "</div>" : ""; }
   document.querySelectorAll(".kz-title").forEach((t) => { t.textContent = t.textContent.replace("Konzeption & Admin", "Aufwand"); });
 };
 document.body.classList.add("tmx-neu");

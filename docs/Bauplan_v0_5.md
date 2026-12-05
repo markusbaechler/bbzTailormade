@@ -1,6 +1,6 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 5. Dezember 2026 | ersetzt Bauplan 0.4**
+**Stand 5. Dezember 2026, ergänzt nach dem ersten Klicktest | ersetzt Bauplan 0.4**
 **Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
 
 ## Begriffe
@@ -49,11 +49,29 @@ Die Reihenfolge folgt dem Weg eines Auftrags.
 |---|---|
 | **Übersicht** | Kennzahlen, nächste Einsätze, offene Punkte, Auswertung je Projekt mit Zeitraum |
 | **Firmen** | Firmenliste, Firmenseite mit Stammdaten, Kontakten, Aufgaben und Aktivitäten |
-| **Projekte** | Projektseite mit den Reitern «Überblick», «Plan & Aufgaben», «Aktivitäten». Abrechnung erstellen |
+| **Projekte** | Projektliste, Projektseite mit den Reitern «Überblick», «Plan & Aufgaben», «Aktivitäten». Unterseiten «Einsätze» und «Aufwand» über alle Projekte |
 | **Kalender** | Woche und Monat, Zuteilen, Zusagen, Uhrzeiten, «Referent gesucht» |
-| **Abrechnung** | Über alle Projekte: Einsätze, Aufwand, Abrechnungen |
+| **Abrechnung** | «Abzurechnen»: was sich jetzt abrechnen lässt. «Erstellt»: alle Abrechnungen |
 
 Dazu kommen der Knopf **«+ Erfassen»** (Einsatz, Aufwand, Aktivität, Aufgabe, Kontakt, Firma) und das **Benutzermenü** hinter dem Kürzel oben rechts (Stand der neuen Felder, Daten neu laden, Abmelden).
+
+### Anpassungen nach dem ersten Klicktest
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| Kontakte lassen sich nicht öffnen | Ein Klick auf einen Kontakt zeigt alle Angaben, seine offenen Aufgaben und die letzten Aktivitäten. «Bearbeiten» führt ins Formular |
+| Firmenliste braucht zwei Klicks | Ein Klick auf eine Firma öffnet ihre Seite. Die Zwischenspalte entfällt |
+| Projekte: Jahr fehlt, bei 50 Projekten unübersichtlich, mehrere Projekte je Firma | Projektliste mit Suche, Jahr und Status, nach Firma gruppiert. Im Projekt führt «Alle Projekte» zurück, weitere Projekte derselben Firma stehen im Projektkopf. Die Seitenspalte mit allen Projekten entfällt |
+| «Abrechnung» war eine Tabellenübersicht | Die Tabellen «Einsätze» und «Aufwand» stehen neu unter «Projekte». «Abrechnung» zeigt je Projekt den Betrag, der bereit ist, mit dem Knopf «Abrechnung erstellen» |
+
+| Begriff | Regel |
+|---|---|
+| **Jahr eines Projekts** | Jedes Jahr mit einem Einsatz oder Aufwand, dazu das Jahr aus der Projektnummer. Ein Projekt über den Jahreswechsel erscheint in beiden Jahren |
+| **Bereit zur Abrechnung** | Einsätze mit Referent, die vorbei oder als «zur Abrechnung» markiert sind, und verrechenbarer Aufwand, beides noch nicht abgerechnet. Aufwand mit «Klärung nötig» zählt nicht mit und wird als Hinweis gezeigt |
+
+«Abrechnung erstellen» öffnet die bestehende Seite. Angekreuzt ist, was als bereit gezählt wurde. Gespeichert wird erst mit «Abrechnen» auf dieser Seite. Der Weg aus dem Projekt bleibt wie bisher, ohne Vorauswahl.
+
+Die Zahl «Durchgeführt, noch nicht abgerechnet» in der Übersicht gilt für den gewählten Zeitraum. «Bereit zur Abrechnung» gilt ohne Zeitraum. Die beiden Zahlen können sich deshalb unterscheiden.
 
 ## 3. Umfang und Schalter
 
@@ -101,7 +119,7 @@ Die Schreibsperre wird erst aufgehoben, wenn der Auftraggeber den Klicktest frei
 | Ort | Inhalt |
 |---|---|
 | `app.js`, `index.html`, `app.css` (Hauptordner) | produktive App, unverändert |
-| `pilot/tm/` | alle neuen Teile: neun Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
+| `pilot/tm/` | alle neuen Teile: elf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
 | `pilot/index.html`, `pilot/app.js`, `pilot/app.css` | erzeugt aus der produktiven App. Nicht von Hand ändern |
 | `tools/build_pilot.py` | erzeugt den Pilot und den Entwurf |
 | `tests/pruefung.js` | automatische Prüfungen |
@@ -145,7 +163,7 @@ Die Art «Durchführung» im Plan wird nicht gespeichert. Präsenztermine kommen
 | Formulare für Firma, Kontakt, Aktivität, Aufgabe | Wie in der CRM-App gilt: Wer zuletzt speichert, dessen Stand bleibt |
 | Doppelte Einträge | Der Knopf «Speichern» ist während des Speicherns gesperrt. Eine Absicherung in SharePoint (`TMRequestId`) gibt es nicht |
 | Rechte | Es gelten die Rechte von SharePoint |
-| Abrechnung, PDF, Excel-Export, Kalender-Export | Programmteile unverändert. Einzige Änderung: Einsätze ohne Lead werden nicht abgerechnet |
+| Abrechnung, PDF, Excel-Export, Kalender-Export | Programmteile unverändert. Zwei Änderungen: Einsätze ohne Lead werden nicht abgerechnet. Wer von «Abzurechnen» kommt, findet das Bereite angekreuzt und kehrt mit «Zurück» dorthin zurück |
 
 ## 8. Prüfungen
 
@@ -153,13 +171,13 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 
 | Block | Inhalt |
 |---|---|
-| A | Alle neuen Felder vorhanden: Navigation, Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender mit Konfliktfall, Projekt, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
+| A | Alle neuen Felder vorhanden: Navigation, Projektliste, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender mit Konfliktfall, Projekt, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
 | B | Ohne neue Felder: neue Teile sind aus, Bestehendes arbeitet, das Speichern einer Aktivität fasst das neue Feld nicht an |
-| C | Schreibsperre: kein Speichern erreicht Microsoft, Daten unverändert |
+| C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 5. Dezember 2026: 113 Prüfungen bestanden.
+Stand 5. Dezember 2026, nach dem ersten Klicktest: 160 Prüfungen bestanden.
 
 **Nicht geprüft**
 
@@ -174,7 +192,7 @@ Stand 5. Dezember 2026: 113 Prüfungen bestanden.
 
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
+| 1 | Zweiter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
 | 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
 | 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
 | 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |

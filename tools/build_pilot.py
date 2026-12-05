@@ -20,7 +20,7 @@ TM = PILOT / "tm"
 ERSATZ = ROOT / "tests" / "ersatz"
 
 # Reihenfolge der Erweiterungen. core.js zuerst, modern.js zuletzt.
-TEILE = ["core.js", "planen.js", "projekt.js", "crm.js", "auswerten.js", "uebersicht.js", "listen.js", "ordnung.js", "modern.js"]
+TEILE = ["core.js", "planen.js", "projekt.js", "crm.js", "auswerten.js", "uebersicht.js", "listen.js", "projekte.js", "abrechnen.js", "ordnung.js", "modern.js"]
 STILE = ["tm-ext.css", "tm-mod.css"]
 
 

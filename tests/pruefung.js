@@ -58,14 +58,103 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("A1 Start in der Übersicht", await p.evaluate(() => state.filters.route), "uebersicht");
   gleich("A2 alle Teile eingeschaltet", await p.evaluate(() => TMX.stand.filter((s) => !s.an).map((s) => s.key)), []);
   gleich("A3 fünf Bereiche in der Reihenfolge eines Auftrags", await p.evaluate(() => [...document.querySelectorAll(".tm-nav .tm-nav-btn")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.textContent.trim())), ["Übersicht", "Firmen", "Projekte", "Kalender", "Abrechnung"]);
-  // «Projekte» öffnet in der bestehenden App gleich das erste Projekt
-  for (const [name, route] of [["Firmen", "firmen"], ["Projekte", "projekt-detail"], ["Kalender", "planen"], ["Abrechnung", "einsaetze"], ["Übersicht", "uebersicht"]]) {
+  const route = () => p.evaluate(() => state.filters.route);
+  const bereich = () => p.evaluate(() => [...document.querySelectorAll(".tm-nav .tm-nav-btn.active")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.textContent.trim()));
+  for (const [name, route] of [["Firmen", "firmen"], ["Projekte", "projekte"], ["Kalender", "planen"], ["Abrechnung", "abrechnen"], ["Übersicht", "uebersicht"]]) {
     await p.click('.tm-nav .tm-nav-btn:visible:has(span:text-is("' + name + '"))'); await p.waitForTimeout(120);
     gleich("A4 Bereich «" + name + "» öffnet", await p.evaluate(() => state.filters.route), route);
     ok("A4 Bereich «" + name + "» ist markiert", await p.evaluate((n) => { const a = [...document.querySelectorAll(".tm-nav .tm-nav-btn.active")].filter((b) => getComputedStyle(b).display !== "none"); return a.length === 1 && a[0].textContent.trim() === n; }, name));
   }
-  for (const r of ["konzeption", "abrechnungen"]) { await p.evaluate((x) => ctrl.navigate(x), r); ok("A5 Unterbereich " + r + " zeigt die Umschaltleiste", await p.evaluate(() => !document.getElementById("tmx-sub").hidden && document.querySelectorAll("#tmx-sub .tmx-seg button").length === 3)); }
+  // Die Tabellen über alle Projekte gehören zu «Projekte», «Abrechnung» zeigt nur Abrechnen
+  for (const [r, name, teile] of [["einsaetze", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand"]], ["konzeption", "Projekte", ["Alle Projekte", "Einsätze", "Aufwand"]], ["abrechnungen", "Abrechnung", ["Abzurechnen", "Erstellt"]]]) {
+    await p.evaluate((x) => ctrl.navigate(x), r);
+    gleich("A5 Unterseite " + r + ": Umschaltleiste und markierter Bereich", [await p.evaluate(() => !document.getElementById("tmx-sub").hidden), await p.evaluate(() => [...document.querySelectorAll("#tmx-sub .tmx-seg button")].map((b) => b.textContent)), await bereich()], [true, teile, [name]]);
+  }
+  await p.evaluate(() => TMX.go("uebersicht")); ok("A5 ohne Unterseiten keine Umschaltleiste", await p.evaluate(() => document.getElementById("tmx-sub").hidden));
   ok("A6 kein Absprung in die CRM-App mehr", await p.evaluate(() => !document.documentElement.innerHTML.includes("crm-spa") && !/crm\.bbzsg\.ch/.test(document.documentElement.innerHTML)));
+
+  // Projektliste
+  await p.click('.tm-nav .tm-nav-btn:visible:has(span:text-is("Projekte"))'); await p.waitForTimeout(120);
+  const liste = () => p.evaluate(() => ({ n: document.getElementById("tmx-pl-n").textContent, firmen: [...document.querySelectorAll(".tmx-ptab tr.grp")].map((r) => r.textContent.trim()), ids: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => Number(r.dataset.pid)) }));
+  gleich("P1 aktive Projekte, nach Firma gruppiert", await liste(), { n: "4", firmen: ["Alpen Logistik AG", "Beispielbank AG2 Projekte", "Muster Versicherung AG"], ids: [44, 42, 41, 43] });
+  const jahre = await p.evaluate(() => [...new Set(state.enriched.projekte.filter((x) => !x.archiviert).flatMap(TMX.pJahre))].sort().reverse());
+  gleich("P2 Jahres-Chips, neuestes Jahr zuerst", await p.evaluate(() => [...document.querySelectorAll(".tmx-jahre button")].map((b) => b.textContent)), ["Alle Jahre"].concat(jahre));
+  ok("P3 das Jahr aus der Projektnummer zählt mit", jahre.includes("2026") && jahre.includes("2027") && !jahre.includes("2025"), jahre);
+  await p.click('.tmx-jahre button:text-is("2026")'); await p.waitForTimeout(100);
+  const soll26 = await p.evaluate(() => state.enriched.projekte.filter((x) => !x.archiviert && TMX.pJahre(x).includes("2026")).map((x) => x.id).sort());
+  const ist26 = (await liste()).ids.slice().sort();
+  ok("P4 Jahres-Chip filtert", JSON.stringify(ist26) === JSON.stringify(soll26) && ist26.includes(44), { ist26, soll26 });
+  await p.click('.tmx-leiste .tmx-seg button:text-is("Alle")'); await p.waitForTimeout(100);
+  await p.click('.tmx-jahre button:text-is("Alle Jahre")'); await p.waitForTimeout(100);
+  gleich("P5 «Alle» zeigt auch das archivierte Projekt", (await liste()).n, "5");
+  await p.click('.tmx-jahre button:text-is("2025")'); await p.waitForTimeout(100);
+  gleich("P6 Jahr 2025 zeigt nur das Projekt aus 2025", (await liste()).ids, [45]);
+  await p.click('.tmx-leiste .tmx-seg button:text-is("Archivierte")'); await p.waitForTimeout(100);
+  gleich("P7 «Archivierte» zeigt nur Archiviertes", (await liste()).ids, [45]);
+  await p.click('.tmx-leiste .tmx-seg button:text-is("Aktive")'); await p.waitForTimeout(100);
+  gleich("P8 passt das Jahr nicht mehr zur Auswahl, gilt wieder «Alle Jahre»", [await p.evaluate(() => TMX.pl.jahr), (await liste()).n], ["", "4"]);
+  await p.fill("#tmx-pl-q", "bera"); await p.waitForTimeout(80);
+  gleich("P9 Suche nach Titel, der Cursor bleibt im Suchfeld", [(await liste()).ids, await p.evaluate(() => document.activeElement.id)], [[42], "tmx-pl-q"]);
+  await p.fill("#tmx-pl-q", "2027-009"); gleich("P10 Suche nach Projektnummer", (await liste()).ids, [43]);
+  await p.fill("#tmx-pl-q", "gibtsnicht"); ok("P11 kein Treffer wird gesagt", await p.evaluate(() => /Kein Projekt passt/.test(document.getElementById("tmx-pl-body").textContent) && document.getElementById("tmx-pl-n").textContent === "0"));
+  await p.fill("#tmx-pl-q", "beispielbank"); gleich("P12 Suche nach Firma", (await liste()).ids, [42, 41]);
+  await p.click('.tmx-ptab tr.click[data-pid="41"]'); await p.waitForTimeout(150);
+  gleich("P13 ein Klick öffnet das Projekt, «Projekte» bleibt markiert", [await route(), await p.evaluate(() => state.selection.projektId), await bereich()], ["projekt-detail", 41, ["Projekte"]]);
+  ok("P14 die Seitenspalte mit allen Projekten ist weg", await p.evaluate(() => { const s = document.querySelector(".pd-sidebar"); return !s || getComputedStyle(s).display === "none"; }));
+  gleich("P15 weitere Projekte derselben Firma stehen im Projektkopf", await p.evaluate(() => [...document.querySelectorAll(".tmx-geschw .tmx-ptag")].map((b) => b.textContent)), ["Beratungsgespräche 2027"]);
+  const kpi = await p.evaluate(() => state.ui.pdKpiOpen);
+  await p.click(".tmx-geschw .tmx-ptag"); await p.waitForTimeout(150);
+  gleich("P16 Wechsel zum Schwesterprojekt, die Kennzahlen klappen dabei nicht um", [await p.evaluate(() => state.selection.projektId), await p.evaluate(() => state.ui.pdKpiOpen)], [42, kpi]);
+  await p.click(".tmx-back"); await p.waitForTimeout(150);
+  gleich("P17 «Alle Projekte» führt zurück, die Suche steht noch", [await route(), await p.inputValue("#tmx-pl-q"), (await liste()).ids], ["projekte", "beispielbank", [42, 41]]);
+  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.grp .tmx-klink:text-is("Beispielbank AG")'); await p.waitForTimeout(150);
+  gleich("P18 der Firmenname in der Liste öffnet die Firma", [await route(), await p.evaluate(() => state.selection.firmaId)], ["firma-detail", 7]);
+  await p.evaluate(() => TMX.go("projekte")); await p.click('.tmx-leiste [data-action="new-projekt"]'); await p.waitForTimeout(100);
+  ok("P19 «+ Neues Projekt» öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("projekt-form"))); await p.evaluate(() => ctrl.closeModal());
+
+  // Firmenliste: ein Klick bis zur Firma
+  await p.evaluate(() => ctrl.navigate("firmen")); await p.click('tr.fi-tbl-row[data-id="7"] td >> nth=0'); await p.waitForTimeout(150);
+  gleich("R1 ein Klick in der Firmenliste öffnet die Firmenseite", [await route(), await p.evaluate(() => state.selection.firmaId)], ["firma-detail", 7]);
+  await p.evaluate(() => ctrl.navigate("firmen")); await p.focus('tr.fi-tbl-row[data-id="8"]'); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+  gleich("R2 auch mit der Eingabetaste", [await route(), await p.evaluate(() => state.selection.firmaId)], ["firma-detail", 8]);
+
+  // Kontakt ansehen
+  await p.evaluate(() => ctrl.openFirma(7)); await p.click('.tmx-krow.klick:has-text("Marco Frei") .tmx-klink'); await p.waitForTimeout(100);
+  gleich("S1 der Kontakt öffnet mit Angaben, Aufgaben und Aktivitäten", await p.evaluate(() => { const m = document.querySelector(".tmx-modal"), t = m ? m.textContent : ""; return [m && m.getAttribute("aria-label"), m && m.querySelector(".tmx-modal-h b").textContent.trim(), /marco\.frei@example\.com/.test(t), /Beispielbank AG/.test(t), /Teilnehmerliste Gruppe B einholen/.test(t), /Fallbeispiele aus dem Privatkundengeschäft/.test(t), !!document.getElementById("tmx-form-ok")]; }), ["Kontakt", "Marco Frei", true, true, true, true, false]);
+  await p.click("#tmx-ko-bearb"); await p.waitForTimeout(100);
+  gleich("S2 «Bearbeiten» führt ins Formular", await p.evaluate(() => [document.querySelector(".tmx-modal-h b").textContent, document.getElementById("tmx-ko-nn").value]), ["Kontakt bearbeiten", "Frei"]);
+  await p.evaluate(() => TMX.close());
+  await p.click('.tmx-krow.klick:has-text("Marco Frei") .tmx-av'); await p.waitForTimeout(100);
+  ok("S3 ein Klick irgendwo auf die Zeile öffnet den Kontakt ebenfalls", await p.evaluate(() => (document.querySelector(".tmx-modal") || { getAttribute: () => "" }).getAttribute("aria-label") === "Kontakt"));
+  await p.click('.tmx-modal .tmx-klink:text-is("Beispielbank AG")'); await p.waitForTimeout(100);
+  gleich("S4 der Firmenname im Kontakt führt zur Firma", [await route(), await p.evaluate(() => !!document.querySelector(".tmx-modal"))], ["firma-detail", false]);
+  await p.click('.tmx-krow.klick:has-text("Marco Frei") .tmx-edit'); await p.waitForTimeout(100);
+  gleich("S5 «Bearbeiten» in der Zeile öffnet direkt das Formular", await p.evaluate(() => document.querySelector(".tmx-modal-h b").textContent), "Kontakt bearbeiten");
+  await p.evaluate(() => TMX.close());
+
+  // Abrechnung: was sich abrechnen lässt
+  await p.click('.tm-nav .tm-nav-btn:visible:has(span:text-is("Abrechnung"))'); await p.waitForTimeout(120);
+  const bereit = () => p.evaluate(() => [...document.querySelectorAll(".tmx-atab.bereit tbody tr")].map((r) => [r.querySelector("td b").textContent, r.querySelector("td small").textContent, r.querySelector("td.num").textContent]));
+  gleich("Q1 «Abzurechnen»: je Projekt der Betrag, der grösste zuerst", await bereit(), [["Führung im Wandel", "Beispielbank AG · #2027-014", "CHF 12’600"], ["Beratungsgespräche 2027", "Beispielbank AG · #2027-021", "CHF 7’400"], ["Führung im Wandel", "Alpen Logistik AG · #2026-031", "CHF 2’400"], ["Verkaufstraining Aussendienst", "Muster Versicherung AG · #2027-009", "CHF 1’840"]]);
+  // Unabhängig nachgerechnet: vergangene oder zur Abrechnung markierte Einsätze mit Referent, dazu verrechenbarer Aufwand, beides noch nicht abgerechnet
+  const nachgerechnet = await p.evaluate((t) => { const offen = (x) => x.abrechnung === "offen" || x.abrechnung === "zur Abrechnung", aktiv = new Set(state.enriched.projekte.filter((x) => !x.archiviert).map((x) => x.id));
+    let s = 0; state.enriched.einsaetze.forEach((e) => { if (aktiv.has(e.projektLookupId) && e.einsatzStatus !== "abgesagt" && offen(e) && e.personLookupId && (h.toDateInput(e.datum) < t || e.abrechnung === "zur Abrechnung")) s += e.totalBetrag || 0; });
+    state.enriched.konzeption.forEach((k) => { if (aktiv.has(k.projektLookupId) && k.verrechenbar === "verrechenbar" && offen(k)) s += k.anzeigeBetrag || 0; }); return s; }, heute);
+  gleich("Q2 Kachel «Bereit zur Abrechnung» stimmt mit der Nachrechnung", [await p.evaluate(() => document.querySelector(".tmx-stats.drei .tmx-stat-v").textContent), nachgerechnet], ["CHF 24’240", 24240]);
+  await p.click(".tmx-atab.bereit tbody tr:first-child .tmx-btn.pri"); await p.waitForTimeout(200);
+  gleich("Q3 «Abrechnung erstellen» öffnet die bestehende Seite, angekreuzt ist das Bereite", [await route(), await p.evaluate(() => state.selection.projektId), await p.evaluate(() => [...document.querySelectorAll(".ae-e-cb")].map((c) => c.dataset.id + (c.checked ? " ja" : " nein"))), await p.evaluate(() => document.getElementById("ae-grand-total").textContent.trim()), await bereich()],
+    ["abrechnung-erstellen", 41, ["15 ja", "1 ja", "6 ja", "10 nein", "19 nein"], "CHF 12'600.00", ["Abrechnung"]]);
+  await p.evaluate(() => ctrl.aeSetTab("konzeption", 41)); await p.waitForTimeout(100);
+  gleich("Q4 «Zurück» nennt «Abzurechnen», auch nach einem Reiterwechsel", await p.evaluate(() => document.querySelector(".ae-back").textContent), "← Abzurechnen");
+  await p.click(".ae-back"); await p.waitForTimeout(150);
+  gleich("Q5 «Zurück» führt wieder zu «Abzurechnen», nichts wurde gespeichert", [await route(), (await bereit()).length, await logLen(p)], ["abrechnen", 4, 0]);
+  await p.evaluate(() => ctrl.openProjekt(41)); await p.click('[data-action="open-abrechnung"]'); await p.waitForTimeout(200);
+  gleich("Q6 aus dem Projekt bleibt die Seite wie bisher: nichts angekreuzt, zurück ins Projekt", [await route(), await p.evaluate(() => document.querySelectorAll(".ae-e-cb:checked").length), await p.evaluate(() => /Führung im Wandel/.test(document.querySelector(".ae-back").textContent))], ["abrechnung-erstellen", 0, true]);
+  await p.evaluate(() => ctrl.navigate("abrechnen")); await p.waitForTimeout(100);
+  const letzte0 = await p.evaluate(() => document.querySelectorAll(".tmx-atab.letzte tbody tr").length);
+  ok("Q7 «Zuletzt erstellt» zeigt bestehende Abrechnungen", letzte0 >= 1 && letzte0 <= 6, letzte0);
+  await p.click(".tmx-atab.letzte tbody tr:first-child"); await p.waitForTimeout(150);
+  gleich("Q8 ein Klick öffnet die Abrechnung in der Liste «Erstellt»", [await route(), await p.evaluate(() => !!state.ui.selectedAbrId), await bereich()], ["abrechnungen", true, ["Abrechnung"]]);
 
   // Firma
   let n0 = await logLen(p);
@@ -239,6 +328,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.check("#ae-check-all"); await p.click(".ae-btn-s"); await p.waitForFunction((n) => TM_DEMO.db.AbrechnungenTM.length > n, ab0, { timeout: 6000 }).catch(() => {}); await p.waitForTimeout(500);
   const abNeu = await letzter(p, "AbrechnungenTM");
   gleich("J4 Abrechnung erstellen funktioniert wie bisher", [await anzahl(p, "AbrechnungenTM"), abNeu.ProjektLookupIdLookupId, (await feld(p, "EinsaetzeTM", 15)).Abrechnung, (await feld(p, "EinsaetzeTM", 15)).AbrechnungLookupID0LookupId, (await feld(p, "EinsaetzeTM", 12)).Abrechnung], [ab0 + 1, "41", "abgerechnet", String(abNeu.id), "offen"]);
+  await p.evaluate(() => ctrl.navigate("abrechnen")); await p.waitForTimeout(150);
+  gleich("J5 danach steht bei diesem Projekt nur noch der Aufwand als bereit, die neue Abrechnung steht zuoberst", [(await bereit()).find((z) => z[1] === "Beispielbank AG · #2027-014"), await p.evaluate(() => document.querySelector(".tmx-atab.letzte tbody tr td").textContent)], [["Führung im Wandel", "Beispielbank AG · #2027-014", "CHF 1’800"], await p.evaluate(() => TMX.u.dmy(TMX.u.today()))]);
 
   // Stand-Dialog und Benutzermenü
   await p.evaluate(() => TMX.go("uebersicht")); await p.click("#tmx-me"); await p.click('#tmx-ich button:has-text("Stand der neuen Felder")'); await p.waitForTimeout(80);
@@ -290,6 +381,10 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => ctrl.openEinsatzForm(2)); await p.waitForTimeout(100); await p.fill('#einsatz-form input[name="titel"]', "Darf nicht"); await p.evaluate(() => document.getElementById("einsatz-form").requestSubmit()); await p.waitForTimeout(500);
   ok("M4 bestehendes Einsatz-Formular: Speichern wird abgewiesen", await p.evaluate(() => /Speichern ist gesperrt/.test(document.body.textContent)));
   await p.evaluate(() => ctrl.closeModal());
+  await p.evaluate(() => TMX.kontaktShow(201)); ok("M4a Kontakt ansehen geht auch mit Schreibsperre", await p.evaluate(() => /lea|@|Beispielbank/i.test((document.querySelector(".tmx-modal") || {}).textContent || ""))); await p.evaluate(() => TMX.close());
+  await p.evaluate(() => { ctrl.navigate("abrechnen"); }); await p.click(".tmx-atab.bereit tbody tr:first-child .tmx-btn.pri"); await p.waitForTimeout(200);
+  await p.click(".ae-btn-s"); await p.waitForTimeout(600);
+  gleich("M4b vorbereitete Abrechnung: Speichern wird abgewiesen, nichts entsteht", [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => /Speichern ist gesperrt/.test(document.body.textContent)), (await feld(p, "EinsaetzeTM", 15)).Abrechnung], [JSON.parse(vorher).AbrechnungenTM.length, true, JSON.parse(vorher).EinsaetzeTM.find((x) => x.id === "15").fields.Abrechnung]);
   // Direkter Versuch an der App vorbei: die zweite Sperre sitzt im Netzwerkzugriff
   const direkt = await p.evaluate(async () => { const r = []; for (const [m, u] of [["PATCH", "https://graph.microsoft.com/v1.0/sites/x/lists/EinsaetzeTM/items/2/fields"], ["POST", "https://bbzsg.sharepoint.com/sites/CRM/_api/web/lists/getbytitle('EinsaetzeTM')/items(2)/validateUpdateListItem"], ["DELETE", "https://graph.microsoft.com/v1.0/sites/x/lists/CRMHistory/items/85"]]) {
     try { await fetch(u, { method: m, body: "{}" }); r.push("durchgelassen"); } catch (e) { r.push(e.message); } }
@@ -326,9 +421,12 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
       const b = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (b > 1) breit.push(name + " +" + b + "px");
       if (BILDER) { fs.mkdirSync(BILDER, { recursive: true }); await p.screenshot({ path: path.join(BILDER, w + "-" + name + ".png") }); } };
     await sicht("uebersicht", () => TMX.go("uebersicht")); await sicht("firmen", () => TMX.go("firmen")); await sicht("firma", () => ctrl.openFirma(7));
-    await sicht("projekt", () => ctrl.openProjekt(41)); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("kalender", () => { TMX.go("planen"); });
+    await sicht("projekte", () => TMX.go("projekte")); await sicht("abrechnen", () => ctrl.navigate("abrechnen")); await sicht("abrechnung-erstellen", () => TMX.abrStart(41));
+    await sicht("projekt", () => ctrl.openProjekt(41));
+    ok("O0 Projektseite zeigt das Projekt und den Weg zurück (" + w + " px)", await p.evaluate(() => { const b = document.querySelector(".tmx-back"), m = document.querySelector(".pd-main"); return !!b && b.getBoundingClientRect().width > 0 && !!m && m.getBoundingClientRect().width > 0; })); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("kalender", () => { TMX.go("planen"); });
     await sicht("kalender-wahl", () => TMX.calSel(1)); await sicht("einsaetze", () => ctrl.navigate("einsaetze")); await sicht("abrechnungen", () => ctrl.navigate("abrechnungen"));
-    await sicht("form-aktivitaet", () => TMX.aktOpen({ firmaId: 7 })); await p.evaluate(() => TMX.close()); await sicht("form-kontakt", () => TMX.kontaktOpen({ id: 201 }));
+    await sicht("form-aktivitaet", () => TMX.aktOpen({ firmaId: 7 })); await p.evaluate(() => TMX.close()); await sicht("ansicht-kontakt", () => TMX.kontaktShow(201));
+    ok("O1 Kontakt-Ansicht passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; })); await p.evaluate(() => TMX.close()); await sicht("form-kontakt", () => TMX.kontaktOpen({ id: 201 }));
     ok("O1 Dialog passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; }));
     await p.evaluate(() => TMX.close());
     gleich("O2 nichts ragt seitlich hinaus (" + w + " px)", breit, []); gleich("O3 keine Fehler (" + w + " px)", p.fehler, []);
