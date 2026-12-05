@@ -2,7 +2,7 @@
 
 **Stand 5. Dezember 2026 | Reduzierter Umfang | ersetzt Bauplan 0.3**
 **Gilt zusammen mit der Datenarchitektur 0.3 und den Änderungen in Abschnitt 7.**
-**Fassung 0.4.6:** Einsätze dürfen ohne Lead geplant werden («Referent offen», siehe Schritt 2). Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
+**Fassung 0.4.7:** Alles Neue entsteht als Erweiterung innerhalb der bestehenden App, nicht als neue Oberfläche (siehe «Laufend · Navigation»). Einsätze dürfen ohne Lead geplant werden («Referent offen», siehe Schritt 2). Präzisierungen aus der Abstimmung mit ChatGPT eingearbeitet (Abschnitte 4, 5, 7 und 8). Begriffe gemäss Auftraggeber festgelegt (siehe «Begriffe»).
 
 ## Begriffe
 
@@ -177,7 +177,7 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 
 - Je Projekt: vereinbarter Rahmen, Richtwert, bereits verrechnet, noch offen. Einheiten sind angeschrieben.
 - Richtwert = 3 × neue Kurstage + 1 × aktualisierte Kurstage. Eine fehlende Angabe erscheint als «offen», eine bewusste Null als 0.
-- Zeitraum «Administrieren»: von Januar bis Juni die letzten sechs Monate, von Juli bis Dezember das laufende Kalenderjahr. Der Zeitraum ist sichtbar und überschreibbar.
+- Zeitraum-Regel: von Januar bis Juni die letzten sechs Monate, von Juli bis Dezember das laufende Kalenderjahr. Sie gilt als Voreinstellung in «Auswerten» und in den bestehenden Listen «Einsätze», «Konzeption» und «Abrechnungen». Der Zeitraum ist sichtbar und überschreibbar.
 - Filter gelten einheitlich für Einsätze, Aufwände und Abrechnungen. Archivierte Projekte bleiben lesbar.
 
 **Braucht aus der Microsoft-Umgebung:** zwei Spalten auf ProjekteTM (`KurstageNeuTM`, `KurstageUpdateTM`).
@@ -233,7 +233,20 @@ Stufe 0 kommt vor jeder neuen Funktion. Punkt 0.5 hat keine Abhängigkeit und ka
 
 ### Laufend · Navigation
 
-Jede neue Ansicht erhält ihren Platz, sobald sie fertig ist. «Planen» entsteht mit Schritt 1, «Administrieren» und «Auswerten» mit Schritt 4. Die bestehenden Zugänge zu Firmen, Projekten, Abrechnungen und Excel-Export bleiben erhalten.
+Grundsatz: Die bestehende App bleibt, wie sie ist. Aussehen, Kopfzeile, die fünf Reiter «Projekte», «Einsätze», «Konzeption», «Abrechnungen» und «Firmen», alle Formulare und der Excel-Export bleiben erhalten. Neues kommt an diesen Stellen dazu:
+
+| Wo | Was kommt dazu | Mit Schritt |
+|---|---|---|
+| Kopfzeile | Reiter «Planen»: Kalender (Schritt 1), «Referent gesucht» (Schritt 2), «Meine Pendenzen» (Schritt 5) | 1, 2 und 5 |
+| Kopfzeile | Knopf «+ Erfassen» (Einsatz, Aufwand, Gesprächsnotiz) | 2 und 3 |
+| Bestehendes Einsatz-Formular | Wahl «Lead noch offen» | 2 |
+| Bestehende Einsatz-Listen | Kennzeichnung «Referent offen» | 2 |
+| Projektansicht | zusätzliche Reiter neben den bestehenden: «Notizen» (Schritt 3), «Aufgaben» (Schritt 5), «Plan» (Schritt 6) | 3, 5 und 6 |
+| Firmenansicht | Gesprächsnotizen mit Projektbezug, auch ohne Kontakt | 3 |
+| Projektansicht | Kennzahl «Richtwert Konzeption» neben den bestehenden Kennzahlen | 4 |
+| Kopfzeile | Reiter «Auswerten» | 4 |
+
+Ein eigener Bereich «Administrieren» entfällt. Seine Aufgabe übernehmen die bestehenden Reiter «Einsätze», «Konzeption» und «Abrechnungen» mit der Zeitraum-Regel aus Schritt 4 als Voreinstellung. Der Startbildschirm bleibt «Projekte».
 
 ## 6. Was die App zusichert
 
