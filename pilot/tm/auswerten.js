@@ -1,7 +1,7 @@
-// TM-Erweiterung, Teil 5: Zahlen je Projekt (Rahmen, Richtwert, abgerechnet, offen). Angezeigt werden sie in der «Übersicht».
+// TM-Erweiterung, Teil 5: Zahlen je Projekt (Rahmen, abgerechnet, offen) und die Seite «Projekte → Auswertung».
 (() => {
 "use strict";
-const X = window.TMX, U = X.u;
+const X = window.TMX, U = X.u, esc = U.esc;
 // Zeitraum-Regel: von Januar bis Juni die letzten sechs Monate, von Juli bis Dezember das laufende Kalenderjahr
 X.zeitraum = (mode) => { const t = new Date(), y = t.getFullYear(); mode = mode || X.aw.periode;
   if (mode === "alles") return { von: "0000-00-00", bis: "9999-12-31", label: "Alle Einträge" };
@@ -19,4 +19,31 @@ X.awRows = (z) => { const inR = (d) => { const s = h.toDateInput(d); return s >=
     return { p, n: es.length, done, std, rw: X.richtwert(p.id), rahmen: p.konzeptionsrahmenTage, abg: sum((x) => x[1]), off: sum((x) => !x[1]), offDone: sum((x) => !x[1] && x[2]), next };
   }); };
 X.awSet = (k, v) => { X.aw[k] = v; ctrl.render(); };
+
+// ── Seite «Auswertung»: Umsatz im Zeitraum und je Projekt der Stand von Einsätzen, Konzeption und Abrechnung ──
+const zahl = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+const chf0 = (n) => "CHF " + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "’");
+// Balken: Füllung trägt die Dringlichkeit, die Spur ist dieselbe Farbe in hell
+const meter = (pct, titel, sev) => '<span class="tmx-meter' + (sev ? " " + sev : "") + '" role="img" aria-label="' + esc(titel) + '" title="' + esc(titel) + '"><i style="width:' + Math.max(0, Math.min(100, Math.round(pct))) + '%"></i></span>';
+X.views.auswertung = () => {
+  const z = X.zeitraum(), rows = X.awRows(z), sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+  const abg = sum("abg"), off = sum("off"), offDone = sum("offDone"), geplant = off - offDone, total = abg + off;
+  const opt = (v, text) => '<option value="' + v + '"' + (X.aw.periode === v ? " selected" : "") + ">" + text + "</option>";
+  const teil = (v, cls, label) => v > 0 ? '<i class="' + cls + '" style="flex:' + Math.round(v) + ' 1 0" title="' + label + ": " + chf0(v) + '"></i>' : "";
+  const leg = (cls, label, v) => '<div class="tmx-leg"><i class="' + cls + '"></i><span>' + label + "</span><b>" + chf0(v) + "</b></div>";
+  const tabelle = rows.map((r) => { const p = r.p, tage = r.std / 8, kp = r.rahmen ? tage / r.rahmen * 100 : 0;
+    return '<tr class="click" tabindex="0" role="link" onclick="ctrl.openProjekt(' + p.id + ')" onkeydown="if(event.key===\'Enter\')ctrl.openProjekt(' + p.id + ')"><td><b>' + esc(p.title) + "</b><small>" + esc(p.firmaName) + " · #" + esc(p.projektNr || p.id) + "</small></td>" +
+      '<td class="bar">' + (r.n ? meter(r.done / r.n * 100, r.done + " von " + r.n + " Einsätzen durchgeführt") + "<small>" + r.done + " von " + r.n + " durchgeführt</small>" : '<small class="solo">kein Einsatz im Zeitraum</small>') + "</td>" +
+      '<td class="bar">' + (r.rahmen ? meter(kp, zahl(tage) + " von " + zahl(r.rahmen) + " Tagen Konzeption erfasst (" + Math.round(kp) + " %)", kp >= 100 ? "crit" : kp >= 80 ? "warn" : "") + "<small>" + zahl(tage) + " von " + zahl(r.rahmen) + " Tagen" + (kp >= 100 ? " · Rahmen überschritten" : "") + "</small>"
+        : '<small class="solo">' + zahl(tage) + " Tage erfasst · Rahmen offen</small>") + "</td>" +
+      '<td class="num">' + chf0(r.abg) + '</td><td class="num">' + chf0(r.off) + "</td></tr>"; }).join("");
+  ui.render('<div class="tmx-dash tmx-seite"><div class="tmx-dash-in">' +
+    '<div class="tmx-leiste"><label class="tmx-zr"><span>Zeitraum</span><select class="tmx-in" id="tmx-aw-zeit" onchange="TMX.awSet(\'periode\', this.value)">' + opt("auto", "Standard (" + X.zeitraum("auto").label + ")") + opt("halb", "Letzte sechs Monate") + opt("jahr", "Kalenderjahr " + new Date().getFullYear()) + opt("alles", "Alle Einträge") + "</select></label></div>" +
+    '<section class="tmx-stat wide tmx-umsatz"><span class="tmx-stat-l">Umsatz der aktiven Projekte · ' + esc(z.label) + '</span><span class="tmx-stat-v">' + chf0(total) + "</span>" +
+      (total > 0 ? '<div class="tmx-split" role="img" aria-label="Umsatz nach Stand der Abrechnung">' + teil(abg, "s1", "Abgerechnet") + teil(offDone, "s2", "Durchgeführt, noch nicht abgerechnet") + teil(geplant, "s0", "Geplant") + "</div>" : "") +
+      '<div class="tmx-legs">' + leg("s1", "Abgerechnet", abg) + leg("s2", "Durchgeführt, noch nicht abgerechnet", offDone) + leg("s0", "Geplant", geplant) + "</div></section>" +
+    '<section class="tmx-dcard flush"><div class="tmx-dcard-h"><b>Je Projekt <span class="cnt">' + rows.length + '</span></b><span class="tmx-dnote">' + esc(z.label) + '</span></div><div class="tmx-dcard-b">' +
+      (rows.length ? '<div class="tmx-tscroll"><table class="tmx-table tmx-awtab"><thead><tr><th>Projekt</th><th>Einsätze</th><th>Konzeption</th><th class="num">Abgerechnet</th><th class="num">Noch nicht abgerechnet</th></tr></thead><tbody>' + tabelle + "</tbody></table></div>"
+        : '<div class="tmx-hint" style="padding:6px 20px 14px">Kein aktives Projekt.</div>') + "</div></section></div></div>");
+};
 })();

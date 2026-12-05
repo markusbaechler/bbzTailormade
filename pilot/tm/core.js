@@ -3,7 +3,7 @@
 (() => {
 "use strict";
 const A = window.tmApi, CFG = window.tmConfig, FN = window.tmF, C = window.TM_CONFIG || {};
-const X = window.TMX = { cfg: C, cal: { mode: "woche", anchor: null, person: 0, sel: null }, pdTab: "ueberblick", aw: { periode: "auto", scope: "aktiv" },
+const X = window.TMX = { cfg: C, cal: { mode: "monat", anchor: null, person: 0, sel: null, tag: null }, pdTab: "ueberblick", aw: { periode: "auto", scope: "aktiv" },
   feat: {}, stand: [], choices: {}, d: { aufgaben: [], schritte: [] }, views: {}, after: [], form: null, step: null, bereit: false };
 const L = X.L = Object.assign({ aufgaben: "ProjektaufgabenTM", plan: "PlanElementeTM" }, CFG.lists);
 const esc = (s) => h.esc(s == null ? "" : String(s));
@@ -178,11 +178,16 @@ X.run = async (fn, text) => {
 const setNav = (r) => { document.querySelectorAll("[data-xroute]").forEach((b) => b.classList.toggle("active", b.dataset.xroute === r));
   if (r) document.querySelectorAll(".tm-nav-btn[data-route], .tm-bn-item[data-route]").forEach((b) => b.classList.remove("active")); };
 const render0 = ctrl.render.bind(ctrl);
+// Wird dieselbe Seite neu gezeichnet (zum Beispiel nach dem Abhaken einer Aufgabe), bleibt die Stelle stehen, an der man war.
+const ROLL = ".tmx-dash, .pd-main.tmx-frei, .tmx-body", ort = () => [state.filters.route, state.selection.projektId || "", X.pdTab || "", X.cal.mode].join("|");
+let letzterOrt = "";
 ctrl.render = function () {
   if (!X.bereit) return; // bis die Erweiterung geladen ist, bleibt die Ladeanzeige stehen
-  const r = state.filters.route;
-  if (X.views[r]) { setNav(r); X.views[r](); return; }
-  setNav(null); render0(); X.after.forEach((fn) => { try { fn(r); } catch (e) { console.error("[TMX]", e); } });
+  const r = state.filters.route, alt = document.querySelector(ROLL), top = alt && letzterOrt === ort() ? alt.scrollTop : 0;
+  if (X.views[r]) { setNav(r); X.views[r](); }
+  else { setNav(null); render0(); X.after.forEach((fn) => { try { fn(r); } catch (e) { console.error("[TMX]", e); } }); }
+  letzterOrt = ort();
+  if (top) { const neu = document.querySelector(ROLL); if (neu) neu.scrollTop = top; }
 };
 X.go = (r) => ctrl.navigate(r);
 X.modal = (html) => ui.renderModal(html);

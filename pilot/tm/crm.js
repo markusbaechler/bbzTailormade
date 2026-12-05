@@ -47,6 +47,7 @@ const meinLead = (liste, feld) => { const cs = (X.choices[liste] || {})[feld] ||
   if (cs.includes(v)) return v; const n = U.meName(), ini = n.split(/[\s,]+/).filter(Boolean).map((w) => w[0]).join("").toUpperCase();
   return cs.find((c) => c.toUpperCase() === ini || c.toUpperCase() === ini.split("").reverse().join("")) || ""; };
 const merkeLead = (v) => { if (v) try { localStorage.setItem("tmx-leadbbz", v); } catch (e) {} };
+X.meinLead = meinLead;
 
 // Auswahl «Kunde» und «Kontakt». Ist ein Kunde gewählt, zeigt die Kontaktliste nur dessen Personen.
 const firmaOpt = (sel) => '<option value="">Alle Kunden</option>' + firmen().map((f) => '<option value="' + f.id + '"' + (f.id === Number(sel) ? " selected" : "") + ">" + esc(f.title) + (f.ort ? " · " + esc(f.ort) : "") + "</option>").join("");
@@ -148,7 +149,9 @@ X.aktOpen = (o) => { o = o || {};
   const e = o.entwurf || {}, kid = n ? n.kontaktId : (o.kontaktId || null), kc = kid ? U.contact(kid) : null, fid = n ? n.firmaId : (o.firmaId || (kc ? kc.firmaLookupId : null));
   const st = X.form = { typ: "akt", id: o.id || null, merk: {}, firmaId: fid || null, kontaktId: kid, tags: n ? n.projekte.slice() : (e.tags || (o.projektId ? [o.projektId] : [])) };
   const hat = (k) => X.hat("history", k), f = fid ? firma(fid) : null;
-  X.modal(rahmen(n ? "Aktivität bearbeiten" : "Aktivität erfassen", f ? f.title : "Gespräch, Telefonat, Besuch oder Notiz",
+  // Aus einem Projekt heraus heisst die Aktivität «Notiz zum Projekt». Gespeichert wird sie gleich.
+  const zp = !n && o.projektId ? U.proj(o.projektId) : null;
+  X.modal(rahmen(n ? "Aktivität bearbeiten" : zp ? "Notiz zum Projekt erfassen" : "Aktivität erfassen", zp ? zp.title + (f ? " · " + f.title : "") : f ? f.title : "Gespräch, Telefonat, Besuch oder Notiz",
     lab("Notiz", '<textarea class="tmx-in" id="tmx-ak-text" rows="6" placeholder="Was wurde besprochen?" style="font-size:14px;line-height:1.5;resize:vertical">' + esc(n ? n.text : (e.text || "")) + "</textarea>") +
     kundeUndKontakt(st, !!n) +
     '<div class="tmx-f2">' + lab("Datum *", inp("tmx-ak-datum", n ? n.datum : (e.datum || U.today()), "date")) + (hat("Kontaktart") ? lab("Kontaktart", wahl("tmx-ak-art", "history", "Kontaktart", n ? n.typ : (e.art || ""))) : "") +
@@ -253,6 +256,7 @@ const aufgabeZeile = (t, t0) => { const off = istOffen(t.status), d = U.dat(t.de
   return '<div class="tmx-taskrow"><label class="tmx-task' + (off ? "" : " done") + '"><input type="checkbox"' + (off ? "" : " checked") + ' onchange="TMX.aufgToggle(' + t.id + ')" aria-label="' + (off ? "Als erledigt markieren" : "Wieder öffnen") + '"><span><b>' + esc(t.title) + '</b><small class="' + (spaet ? "late" : "") + '">' +
     esc([U.name(t.kontaktId), off ? (d ? (spaet ? "überfällig seit " : "fällig am ") + U.dm(d) : "ohne Termin") : (t.status || "erledigt"), t.leadbbz].filter(Boolean).join(" · ")) + "</small></span></label>" +
     '<button class="tmx-btn tmx-edit" onclick="TMX.aufgOpen({id:' + t.id + '})" aria-label="Aufgabe bearbeiten">Bearbeiten</button></div>'; };
+X.aufgZeile = aufgabeZeile;
 // Firmenliste: Ein Klick auf eine Firma öffnet direkt ihre Seite. Die bestehende App wählt die Zeile nur aus und zeigt eine Zwischenspalte.
 const zurFirma = (e) => { const z = e.target.closest && e.target.closest("[data-action='fi-select']"); if (!z) return false;
   e.stopPropagation(); e.preventDefault(); ctrl.openFirma(Number(z.dataset.id)); return true; };

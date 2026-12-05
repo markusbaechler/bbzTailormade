@@ -1,5 +1,5 @@
-// TM-Erweiterung, Teil 3: neue Reiter im bestehenden Projekt (Überblick, Plan, Aufgaben, Aktivitäten) und Kennzahl «Richtwert».
-// Plan, Aufgaben, Projektbezug und Richtwert erscheinen nur, wenn ihre Felder in SharePoint vorhanden sind (TMX.feat).
+// TM-Erweiterung, Teil 3: neue Reiter im bestehenden Projekt (Überblick, Plan & Aufgaben, Notizen) und Kennzahl «Richtwert».
+// Die Reiter sind immer da. Fehlt in SharePoint eine Liste oder ein Feld (TMX.feat), zeigt der Reiter, was heute schon geht, und sagt, was fehlt.
 (() => {
 "use strict";
 const X = window.TMX, U = X.u, esc = U.esc, L = X.L;
@@ -10,6 +10,11 @@ const MUSTER = [["Auftragsklärung", "Arbeitspaket", "auftrag", "Auftrag, Umfang
 const steps = (pid) => X.d.schritte.filter((s) => s.ProjektId === pid);
 const tasks = (pid) => X.d.aufgaben.filter((a) => a.ProjektId === pid && a.Status !== "verworfen");
 // Mit Projektbezug: die dem Projekt zugeordneten Aktivitäten. Ohne das Feld: alle Aktivitäten des Kunden.
+// Aufgaben beim Kunden (CRM): alle Aufgaben zu Kontakten der Firma dieses Projekts
+const kundenAufg = (p) => !p.firmaLookupId ? [] : state.data.tasks.filter((a) => { const c = U.contact(a.kontaktId); return !!c && c.firmaLookupId === p.firmaLookupId; });
+const kundenOffen = (p) => kundenAufg(p).filter((a) => X.aufgOffen(a.status)).sort((x, y) => (U.dat(x.deadline) || "9") < (U.dat(y.deadline) || "9") ? -1 : 1);
+// Hinweis, wenn ein Teil in SharePoint noch fehlt: was heute geht und wo der Stand steht
+const fehlt = (text) => '<div class="tmx-fehlt"><span>' + text + '</span><button class="tmx-btn link" onclick="TMX.standOpen()">Was fehlt genau?</button></div>';
 const notes = (p) => X.d.notizen.filter((n) => X.feat.notizProjekte ? n.projekte.includes(p.id) : (p.firmaLookupId && n.firmaId === p.firmaLookupId)).sort((a, b) => a.datum < b.datum ? 1 : -1);
 X.richtwert = (pid) => { if (!X.feat.richtwert) return null; const r = U.projRaw(pid), n = r.KurstageNeuTM, u = r.KurstageUpdateTM;
   return (n == null || u == null) ? { v: null, text: "Angabe zu den Kurstagen fehlt" } : { v: 3 * Number(n) + Number(u), text: "3 × " + n + " neu + 1 × " + u + " aktualisiert" }; };
@@ -39,11 +44,14 @@ const plan = (p) => {
         (!x.lead ? '<span class="tmx-z red">Referent offen</span>' : past ? '<span class="tmx-z gray">durchgeführt</span>' : U.eStatus(x)) + "</small>", '<span class="dot' + (!x.lead ? " open" : past ? " done" : "") + '" style="left:' + pct(pos(x.d) + 0.5) + '"></span>'); }));
     return rows.length ? '<div class="tmx-plan-g">' + spur + "</div>" + rows.join("") : "";
   }).join("");
-  return '<div class="tmx-tab"><div class="tmx-box"><div class="tmx-box-h"><b>Projektplan</b><div class="tmx-btns"><button class="tmx-btn blue" onclick="TMX.muster(' + p.id + ')">Muster übernehmen</button><button class="tmx-btn blue" onclick="TMX.stepOpen(null,' + p.id + ')">+ Schritt</button></div></div>' +
-    (ss.length ? "" : '<div class="tmx-hint" style="padding:0 0 10px">Dieses Projekt hat noch keinen Plan und ist trotzdem voll nutzbar. «Muster übernehmen» legt die üblichen Schritte an. Einsätze erscheinen von selbst unter «Präsenz».</div>') +
-    '<div style="overflow-x:auto"><div class="tmx-plan"><div class="tmx-plan-row" style="border:none"><div class="tmx-plan-l"><small>Schritt</small></div><div class="tmx-plan-axis">' + axis + "</div></div>" + groups + "</div></div>" +
-    '<div class="tmx-legend"><span><span style="width:24px;height:10px;border-radius:3px;background:#185FA5"></span>Arbeitspaket</span><span><span style="width:10px;height:10px;transform:rotate(45deg);background:#185FA5"></span>Gate</span>' +
-    '<span><span style="width:10px;height:10px;border-radius:50%;background:#185FA5"></span>Durchführung, kommt aus den Einsätzen</span><span><span style="width:2px;height:12px;background:#A32D2D"></span>heute</span></div></div></div>';
+  const mit = X.feat.plan;
+  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pp"><div class="tmx-box-h"><b>Projektplan</b>' + (mit ? '<div class="tmx-btns"><button class="tmx-btn blue" onclick="TMX.muster(' + p.id + ')">Muster übernehmen</button><button class="tmx-btn blue" onclick="TMX.stepOpen(null,' + p.id + ')">+ Schritt</button></div>' : "") + "</div>" +
+    (!mit ? fehlt("Der Plan zeigt zurzeit die Einsätze dieses Projekts. Eigene Schritte wie Auftragsklärung, Konzeption oder Transfer lassen sich erfassen, sobald die Liste «" + L.plan + "» in SharePoint angelegt ist.")
+      : ss.length ? "" : '<div class="tmx-hint" style="padding:0 0 10px">Dieses Projekt hat noch keinen Plan und ist trotzdem voll nutzbar. «Muster übernehmen» legt die üblichen Schritte an. Einsätze erscheinen von selbst unter «Präsenz».</div>') +
+    (!mit && !es.length ? '<div class="tmx-hint" style="padding:0">Noch kein Einsatz geplant.</div></div></div>' : "") +
+    (!mit && !es.length ? "" : '<div style="overflow-x:auto"><div class="tmx-plan"><div class="tmx-plan-row" style="border:none"><div class="tmx-plan-l"><small>Schritt</small></div><div class="tmx-plan-axis">' + axis + "</div></div>" + groups + "</div></div>" +
+    '<div class="tmx-legend">' + (mit ? '<span><span style="width:24px;height:10px;border-radius:3px;background:#185FA5"></span>Arbeitspaket</span><span><span style="width:10px;height:10px;transform:rotate(45deg);background:#185FA5"></span>Gate</span>' : "") +
+    '<span><span style="width:10px;height:10px;border-radius:50%;background:#185FA5"></span>Durchführung, kommt aus den Einsätzen</span><span><span style="width:2px;height:12px;background:#A32D2D"></span>heute</span></div></div></div>');
 };
 X.muster = (pid) => { const neu = MUSTER.filter((m) => !steps(pid).some((s) => s.VorlageSchluessel === pid + ":" + m[2]));
   if (!neu.length) return X.msg("Alle Musterschritte sind schon vorhanden. Nichts wurde verdoppelt.", "info");
@@ -79,15 +87,19 @@ X.stepDel = async () => { const id = X.step.id; if (!confirm("Diesen Planschritt
   X.close(); X.reload("Planschritt gelöscht."); };
 
 // ── Aufgaben ──────────────────────────────────────────────────────────
-const aufgaben = (p) => { const t = U.today(), list = tasks(p.id).sort((x, y) => x.Status === y.Status ? ((x.FaelligAm || "9") < (y.FaelligAm || "9") ? -1 : 1) : x.Status === "offen" ? -1 : 1);
-  return '<div class="tmx-tab"><div class="tmx-box"><div class="tmx-box-h"><b>Aufgaben</b></div>' +
+const aufgabenKunde = (p) => { const t = U.today(), list = kundenOffen(p);
+  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pa"><div class="tmx-box-h"><b>Aufgaben beim Kunden</b>' + (p.firmaLookupId ? '<button class="tmx-btn pri" onclick="TMX.aufgOpen({firmaId:' + p.firmaLookupId + '})">+ Aufgabe</button>' : "") + "</div>" +
+    fehlt("Hier stehen die offenen Aufgaben beim Kunden. Aufgaben, die nur zu diesem Projekt gehören, lassen sich erfassen, sobald die Liste «" + L.aufgaben + "» in SharePoint angelegt ist.") +
+    (list.length ? list.map((a) => X.aufgZeile(a, t)).join("") : '<div class="tmx-hint" style="padding:0">Keine offene Aufgabe bei diesem Kunden.</div>') + "</div></div>"; };
+const aufgaben = (p) => { if (!X.feat.aufgaben) return aufgabenKunde(p); const t = U.today(), list = tasks(p.id).sort((x, y) => x.Status === y.Status ? ((x.FaelligAm || "9") < (y.FaelligAm || "9") ? -1 : 1) : x.Status === "offen" ? -1 : 1);
+  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pa"><div class="tmx-box-h"><b>Aufgaben</b></div>' +
     (list.length ? list.map((a) => { const done = a.Status !== "offen", s = X.d.schritte.find((y) => y.id === a.PlanElementId), late = !done && a.FaelligAm && a.FaelligAm < t;
       return '<div class="tmx-taskrow"><label class="tmx-task' + (done ? " done" : "") + '"><input type="checkbox"' + (done ? " checked" : "") + ' onchange="TMX.taskToggle(' + a.id + ')"><span><b>' + esc(a.Title) + '</b><small class="' + (late ? "late" : "") + '">' +
         esc([a.ZustaendigId ? U.name(a.ZustaendigId) : "niemand zugeteilt", done ? "erledigt" + (a.ErledigtAm ? " am " + U.dm(a.ErledigtAm) : "") : a.FaelligAm ? (late ? "überfällig seit " : "fällig am ") + U.dm(a.FaelligAm) : "ohne Datum", s ? "gehört zu: " + s.Title : ""].filter(Boolean).join(" · ")) + "</small></span></label>" +
         (done ? "" : '<button class="tmx-btn link" onclick="TMX.taskDrop(' + a.id + ')" title="Aufgabe ist hinfällig">verwerfen</button>') + "</div>"; }).join("") : '<div class="tmx-hint" style="padding:0">Noch keine Aufgabe in diesem Projekt.</div>') +
     '<div class="tmx-addrow"><label style="flex:3 1 240px">Neue Aufgabe<input class="tmx-in" id="tmx-a-titel" type="text" placeholder="z. B. Freitag beim Kunden nachfragen"></label><label>Zuständig' + X.sel("tmx-a-wer", U.me() || "", [["", "Niemand"]].concat(U.team().map((i) => [i, U.name(i)]))) + '</label><label>Fällig am<input class="tmx-in" id="tmx-a-due" type="date"></label>' +
     '<button class="tmx-btn pri" style="min-height:34px" onclick="TMX.taskAdd(' + p.id + ')">Hinzufügen</button></div>' +
-    '<div class="tmx-hint" style="padding:10px 0 0">Aufgaben mit Fälligkeit erscheinen in der «Übersicht» bei «Meine Pendenzen» der zuständigen Person.' + (X.feat.plan ? " Erledigen schliesst nur die Aufgabe; ein Gate im Plan bleibt offen, bis es dort abgeschlossen wird." : "") + "</div></div></div>";
+    '<div class="tmx-hint" style="padding:10px 0 0">Aufgaben mit Fälligkeit erscheinen in der «Übersicht» unter «Meine Aufgaben» der zuständigen Person.' + (X.feat.plan ? " Erledigen schliesst nur die Aufgabe; ein Gate im Plan bleibt offen, bis es dort abgeschlossen wird." : "") + "</div></div></div>";
 };
 X.taskAdd = (pid) => { const titel = document.getElementById("tmx-a-titel").value.trim(); if (!titel) return X.msg("Bitte zuerst die Aufgabe beschreiben.", "error");
   const f = { ProjektId: pid, ZustaendigId: Number(document.getElementById("tmx-a-wer").value) || null, Status: "offen", FaelligAm: U.sp(document.getElementById("tmx-a-due").value) };
@@ -95,12 +107,16 @@ X.taskAdd = (pid) => { const titel = document.getElementById("tmx-a-titel").valu
 X.taskDrop = (id) => { const a = X.d.aufgaben.find((y) => y.id === id); if (!a || !confirm("Aufgabe «" + a.Title + "» als hinfällig verwerfen?")) return;
   X.run(() => X.api.patchGeprueft(L.aufgaben, id, { Status: a.Status }, { Status: "verworfen" }), "Aufgabe verworfen."); };
 
-// ── Aktivitäten im Projekt ────────────────────────────────────────────
-const notizen = (p) => { const list = notes(p), mit = X.feat.notizProjekte;
-  return '<div class="tmx-tab"><div class="tmx-box"><div class="tmx-box-h"><b>' + (mit ? "Aktivitäten zu diesem Projekt" : "Aktivitäten beim Kunden") + '</b><button class="tmx-btn pri" onclick="TMX.aktOpen({firmaId:' + (p.firmaLookupId || "null") + ",projektId:" + p.id + '})">+ Aktivität</button></div>' +
-    (list.length ? list.slice(0, 30).map((n) => X.aktHtml(n, mit ? p.id : null)).join("") : '<div class="tmx-hint" style="padding:0">' + (mit ? "Noch keine Aktivität zu diesem Projekt." : "Noch keine Aktivität bei diesem Kunden.") + "</div>") +
-    '<div class="tmx-hint" style="padding:10px 0 0">' + (mit ? "Eine Aktivität wird einmal beim Kunden gespeichert und kann mehreren Projekten zugeordnet sein. " : "") +
-    (p.firmaLookupId ? '<button class="tmx-btn link" onclick="ctrl.openFirma(' + p.firmaLookupId + ')">Alle Aktivitäten und Aufgaben des Kunden ansehen</button>' : "") + "</div></div></div>"; };
+// ── Notizen im Projekt ────────────────────────────────────────────────
+// Zwei Arten: die Bemerkung in den Stammdaten des Projekts und die datierten Notizen. Diese sind Aktivitäten beim Kunden.
+const notizen = (p) => { const list = notes(p), mit = X.feat.notizProjekte, bem = String(p.bemerkungen || "").trim();
+  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pb"><div class="tmx-box-h"><b>Bemerkung zum Projekt</b><button class="tmx-btn" onclick="ctrl.openProjektForm(' + p.id + ')">Bearbeiten</button></div>' +
+    (bem ? '<p class="tmx-bem">' + esc(bem) + "</p>" : '<div class="tmx-hint" style="padding:0">Noch keine Bemerkung. Sie gehört zu den Stammdaten des Projekts und eignet sich für Dauerhaftes, zum Beispiel Abmachungen mit dem Kunden.</div>') + "</div>" +
+    '<div class="tmx-box" id="tmx-pn"><div class="tmx-box-h"><b>' + (mit ? "Notizen zu diesem Projekt" : "Notizen beim Kunden") + '</b><button class="tmx-btn pri" onclick="TMX.aktOpen({firmaId:' + (p.firmaLookupId || "null") + ",projektId:" + p.id + '})">+ Notiz</button></div>' +
+    (mit ? "" : fehlt("Hier stehen alle Notizen beim Kunden. Einem einzelnen Projekt lassen sie sich zuordnen, sobald das Feld «TMProjektIds» in SharePoint angelegt ist.")) +
+    (list.length ? list.slice(0, 30).map((n) => X.aktHtml(n, mit ? p.id : null)).join("") : '<div class="tmx-hint" style="padding:0">' + (mit ? "Noch keine Notiz zu diesem Projekt." : "Noch keine Notiz bei diesem Kunden.") + "</div>") +
+    '<div class="tmx-hint" style="padding:10px 0 0">Eine Notiz wird als Aktivität beim Kunden gespeichert und steht auch auf der Firmenseite.' + (mit ? " Sie kann mehreren Projekten zugeordnet sein. " : " ") +
+    (p.firmaLookupId ? '<button class="tmx-btn link" onclick="ctrl.openFirma(' + p.firmaLookupId + ')">Zur Firmenseite</button>' : "") + "</div></div></div>"; };
 
 // ── Richtwert: Kurstage pflegen ───────────────────────────────────────
 const kurstage = (p) => { const r = U.projRaw(p.id), rw = X.richtwert(p.id), z = (v) => v == null ? "" : String(v);
@@ -115,7 +131,7 @@ X.kurstageSave = (pid) => { const z = (id) => { const v = document.getElementByI
 const innen = (html) => html.slice('<div class="tmx-tab">'.length, -"</div>".length);
 // Überblick: je Thema das Nächste, der Rest liegt einen Klick dahinter
 const ueberblick = (p) => {
-  const F = X.feat, t = U.today(), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1), kommend = es.filter((x) => x.d >= t);
+  const F = X.feat, t = U.today(), ko = kundenOffen(p), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1), kommend = es.filter((x) => x.d >= t);
   const offen = tasks(p.id).filter((a) => a.Status === "offen").sort((x, y) => (x.FaelligAm || "9") < (y.FaelligAm || "9") ? -1 : 1);
   const ss = steps(p.id), fertig = ss.filter((s) => s.AbgeschlossenAm).length, next = ss.filter((s) => !s.AbgeschlossenAm).sort((x, y) => (x.Beginn || "9") < (y.Beginn || "9") ? -1 : 1)[0], ns = notes(p);
   const box = (titel, cnt, body, text, js) => '<section class="tmx-dcard"><div class="tmx-dcard-h"><b>' + titel + (cnt == null ? "" : ' <span class="cnt">' + cnt + "</span>") + '</b><button class="tmx-dlink" onclick="' + js + '">' + text + ' →</button></div><div class="tmx-dcard-b">' + body + "</div></section>";
@@ -127,15 +143,19 @@ const ueberblick = (p) => {
   const pHtml = !ss.length ? leer("Noch kein Plan. Das Projekt ist trotzdem voll nutzbar.") : '<div class="tmx-prog"><i style="width:' + Math.round(fertig / ss.length * 100) + '%"></i></div><div class="tmx-hint" style="padding:6px 0 8px">' + fertig + " von " + ss.length + " Schritten abgeschlossen</div>" +
     (next ? '<div class="tmx-nextstep"><small>Nächster Schritt</small><b>' + esc(next.Title) + "</b></div>" : "") +
     ss.filter((s) => !s.AbgeschlossenAm && s.WartetAufText).slice(0, 2).map((s) => '<div class="tmx-nextstep"><small>Wartet auf</small><b>' + esc(s.WartetAufText) + '</b><span class="wait">' + esc(s.Title) + (s.AntwortZugesagtAm ? " · Antwort zugesagt bis " + U.dm(s.AntwortZugesagtAm) : "") + "</span></div>").join("");
-  const nHtml = ns.length ? '<div class="tmx-lastnote"><small>' + U.dmy(ns[0].datum) + " · " + esc(ns[0].kontaktId ? U.name(ns[0].kontaktId) : "ohne Kontakt") + (ns[0].typ ? " · " + esc(ns[0].typ) : "") + "</small><p>" + esc(ns[0].text || ns[0].titel) + "</p></div>" : leer(F.notizProjekte ? "Noch keine Aktivität zu diesem Projekt." : "Noch keine Aktivität bei diesem Kunden.");
-  const ziel = F.plan && F.aufgaben ? "Plan & Aufgaben" : F.plan ? "Zum Plan" : "Alle Aufgaben";
+  const kHtml = ko.slice(0, 3).map((a) => { const d = U.dat(a.deadline), late = d && d < t;
+    return '<label class="tmx-task"><input type="checkbox" onchange="TMX.aufgToggle(' + a.id + ')"><span><b>' + esc(a.title) + '</b><small class="' + (late ? "late" : "") + '">' + esc([U.name(a.kontaktId), d ? (late ? "überfällig seit " : "fällig am ") + U.dm(d) : "ohne Termin"].filter(Boolean).join(" · ")) + "</small></span></label>"; }).join("") || leer("Keine offene Aufgabe bei diesem Kunden.");
+  const durch = es.length - kommend.length;
+  const eStand = !es.length ? leer("Noch kein Einsatz geplant.") : '<div class="tmx-prog"><i style="width:' + Math.round(durch / es.length * 100) + '%"></i></div><div class="tmx-hint" style="padding:6px 0 8px">' + durch + " von " + es.length + (es.length === 1 ? " Einsatz" : " Einsätzen") + " durchgeführt</div>" +
+    (kommend.length ? '<div class="tmx-nextstep"><small>Nächster Einsatz</small><b>' + U.wt(kommend[0].d) + ", " + U.dmy(kommend[0].d) + (kommend[0].e.title ? " · " + esc(kommend[0].e.title) : "") + "</b></div>" : "");
+  const nHtml = ns.length ? '<div class="tmx-lastnote"><small>' + U.dmy(ns[0].datum) + " · " + esc(ns[0].kontaktId ? U.name(ns[0].kontaktId) : "ohne Kontakt") + (ns[0].typ ? " · " + esc(ns[0].typ) : "") + "</small><p>" + esc(ns[0].text || ns[0].titel) + "</p></div>" : leer(F.notizProjekte ? "Noch keine Notiz zu diesem Projekt." : "Noch keine Notiz bei diesem Kunden.");
   return '<div class="tmx-tab"><div class="tmx-ogrid">' + box("Nächste Einsätze", kommend.length, eHtml, "Alle Einsätze", "TMX.pdReal('einsaetze')") +
-    (F.aufgaben ? box("Offene Aufgaben", offen.length, aHtml, ziel, "TMX.pdSet('planauf')") : "") +
-    (F.plan ? box("Projektplan", null, pHtml, "Zum Plan", "TMX.pdSet('planauf')") : "") +
-    box(F.notizProjekte ? "Letzte Aktivität zum Projekt" : "Letzte Aktivität beim Kunden", ns.length, nHtml, "Alle Aktivitäten", "TMX.pdSet('notizen')") +
+    (F.aufgaben ? box("Offene Aufgaben", offen.length, aHtml, "Alle Aufgaben", "TMX.pdSet('planauf')") : box("Offene Aufgaben beim Kunden", ko.length, kHtml, "Alle Aufgaben", "TMX.pdSet('planauf')")) +
+    box("Projektplan", null, F.plan ? pHtml : eStand, "Zum Plan", "TMX.pdSet('planauf')") +
+    box(F.notizProjekte ? "Letzte Notiz zum Projekt" : "Letzte Notiz beim Kunden", ns.length, nHtml, "Alle Notizen", "TMX.pdSet('notizen')") +
     (F.richtwert ? kurstage(p) : "") + "</div></div>";
 };
-const TABS = { ueberblick: ueberblick, notizen: notizen, planauf: (p) => '<div class="tmx-tab">' + (X.feat.plan ? innen(plan(p)) : "") + (X.feat.aufgaben ? innen(aufgaben(p)) : "") + "</div>" };
+const TABS = { ueberblick: ueberblick, notizen: notizen, planauf: (p) => '<div class="tmx-tab">' + innen(plan(p)) + innen(aufgaben(p)) + "</div>" };
 X.pdSet = (tab) => { X.pdTab = tab; const u = state.ui; u.selectedProjektEinsatzId = u.selectedProjektKonzId = null; ctrl.render(); };
 X.pdReal = (tab) => { X.pdTab = null; ctrl.setTab("projekt-detail", tab); };
 // Ein Projekt öffnet immer im Überblick, ausser ein Ziel ist ausdrücklich genannt
@@ -144,19 +164,20 @@ ctrl.openProjekt = function (id) { const n = X.pdNext; X.pdNext = null; X.pdTab 
 X.openProjektReal = (id, tab) => { state.filters.activeTab["projekt-detail"] = tab; X.pdNext = "real"; ctrl.openProjekt(id); };
 X.after.push(() => {
   const wrap = document.querySelector(".pd-tabs-wrap"), p = U.proj(state.selection.projektId); if (!wrap || !p) return;
-  const F = X.feat, nA = tasks(p.id).filter((a) => a.Status === "offen").length, nN = notes(p).length, rw = X.richtwert(p.id);
-  if (X.pdTab === "planauf" && !F.plan && !F.aufgaben) X.pdTab = "ueberblick";
+  const F = X.feat, nA = F.aufgaben ? tasks(p.id).filter((a) => a.Status === "offen").length : kundenOffen(p).length, nN = notes(p).length, rw = X.richtwert(p.id);
   const btn = (t) => '<button class="pd-tab' + (X.pdTab === t[0] ? " active" : "") + '" onclick="TMX.pdSet(\'' + t[0] + "')\">" + t[1] + "</button>";
   const k = wrap.querySelector('[data-tab="konzeption"]'), s = wrap.querySelector('[data-tab="stammdaten"]');
   if (k) k.textContent = "Aufwand"; if (s) s.textContent = "Stammdaten";
   wrap.insertAdjacentHTML("afterbegin", btn(["ueberblick", "Überblick"]));
-  const pa = F.plan && F.aufgaben ? "Plan & Aufgaben" : F.plan ? "Plan" : F.aufgaben ? "Aufgaben" : "";
-  const html = (pa ? btn(["planauf", pa + (nA ? " (" + nA + ")" : "")]) : "") + btn(["notizen", "Aktivitäten" + (nN ? " (" + nN + ")" : "")]);
+  // Die Reiter sind immer da, auch wenn in SharePoint noch Listen fehlen
+  const html = btn(["planauf", "Plan & Aufgaben" + (nA ? " (" + nA + ")" : "")]) + btn(["notizen", "Notizen" + (nN ? " (" + nN + ")" : "")]);
   if (s) s.insertAdjacentHTML("beforebegin", html); else wrap.insertAdjacentHTML("beforeend", html);
   // Kennzahlen stehen nur im Überblick; der Richtwert ergänzt die bestehende Kachel
   const kpis = document.querySelector(".pd-kpis"), kz = document.querySelectorAll(".pd-kpis .pd-kpi")[1];
   if (kz && rw) kz.insertAdjacentHTML("beforeend", '<div class="pd-kpi-sub tmx-rw" title="' + esc(rw.text) + '">Richtwert: <b>' + U.tage(rw.v) + "</b></div>");
   if (kpis) kpis.classList.toggle("tmx-off", X.pdTab !== "ueberblick");
   if (X.pdTab && TABS[X.pdTab]) { wrap.querySelectorAll(".pd-tab[data-tab]").forEach((b) => b.classList.remove("active")); const box = wrap.nextElementSibling; if (box) box.innerHTML = TABS[X.pdTab](p); }
+  // In den neuen Reitern scrollt die ganze Projektseite. So bleibt auch in niedrigen Fenstern und auf dem Telefon Platz für den Inhalt.
+  const main = wrap.closest(".pd-main"); if (main) main.classList.toggle("tmx-frei", !!(X.pdTab && TABS[X.pdTab]));
 });
 })();

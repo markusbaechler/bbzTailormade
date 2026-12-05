@@ -5,7 +5,7 @@ const X = window.TMX;
 // Zwei Bereiche haben Unterseiten. Die Leiste über der Seite wechselt zwischen ihnen.
 // Einsätze und Aufwand über alle Projekte gehören zu «Projekte», «Abrechnung» zeigt nur, was mit Abrechnen zu tun hat.
 const GRUPPEN = [
-  { key: "projekte", titel: "Projekte", teile: [["projekte", "Alle Projekte"], ["einsaetze", "Einsätze"], ["konzeption", "Aufwand"]] },
+  { key: "projekte", titel: "Projekte", teile: [["projekte", "Alle Projekte"], ["einsaetze", "Einsätze"], ["konzeption", "Aufwand"], ["auswertung", "Auswertung"]] },
   { key: "abr", titel: "Abrechnung", teile: [["abrechnen", "Abzurechnen"], ["abrechnungen", "Erstellt"]] }
 ];
 const gruppe = (r) => GRUPPEN.find((g) => g.teile.some((t) => t[0] === r)) || null;
