@@ -154,8 +154,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("P16 Wechsel zum Schwesterprojekt, die Kennzahlen klappen dabei nicht um", [await p.evaluate(() => state.selection.projektId), await p.evaluate(() => state.ui.pdKpiOpen)], [42, kpi]);
   await p.click(".tmx-back"); await p.waitForTimeout(150);
   gleich("P17 «Alle Projekte» führt zurück, die Suche steht noch", [await route(), await p.inputValue("#tmx-pl-q"), (await liste()).ids], ["projekte", "beispielbank", [42, 41]]);
-  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.click[data-pid="42"] td.firma .tmx-klink'); await p.waitForTimeout(150);
-  gleich("P18 der Firmenname in der Liste öffnet die Firma", [await route(), await p.evaluate(() => state.selection.firmaId)], ["firma-detail", 7]);
+  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.click[data-pid="42"] td.firma'); await p.waitForTimeout(150);
+  gleich("P18 der Firmenname in der Liste öffnet das Projekt, nicht die Firma", [await route(), await p.evaluate(() => state.selection.projektId), await p.evaluate(() => document.querySelectorAll(".tmx-ptab td.firma button").length)], ["projekt-detail", 42, 0]);
   await p.evaluate(() => TMX.go("projekte")); await p.click('.tmx-leiste [data-action="new-projekt"]'); await p.waitForTimeout(100);
   ok("P19 «+ Neues Projekt» öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("projekt-form"))); await p.evaluate(() => ctrl.closeModal());
   // Sortieren mit einem Klick auf die Spalte
@@ -388,6 +388,11 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("G5 Referentin zugeteilt, über die REST-Schnittstelle", [(await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, lg[0].pfad.startsWith("rest:"), lg[0].body.formValues[0].FieldName], ["103", true, "PersonLookupId0"]);
   await p.click('.tmx-detail .tmx-btn.link:has-text("entfernen")'); await ruhe(p);
   gleich("G6 Referentin wieder entfernt", (await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, undefined);
+  // Der echte SharePoint antwortet mit «in Ordnung», auch wenn er das Feld abgelehnt hat
+  await p.evaluate(() => { window.__pl = tmApi.patchLookups; tmApi.patchLookups = async () => ({ d: { ValidateUpdateListItem: { results: [{ FieldName: "PersonLookupId0", HasException: true, ErrorMessage: "Ungültiger Wert" }] } } }); });
+  await p.click('.tmx-openbox .tmx-btn:has-text("Sara Vogt")'); await ruhe(p);
+  gleich("G6a abgelehnte Zuteilung: Fehlermeldung statt Erfolg, nichts geändert", [/nicht gespeichert.*Ungültiger Wert/.test(await meldung(p)), (await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId], [true, undefined]);
+  await p.evaluate(() => { tmApi.patchLookups = window.__pl; });
   // Konflikt: jemand anders ändert den Eintrag dazwischen
   await p.evaluate(() => { TM_DEMO.db.EinsaetzeTM.find((x) => x.id === "4").fields.ZusageLeadTM = true; TMX.calSel(4); });
   await p.evaluate(() => TMX.zusage(4, "lead")); await ruhe(p);

@@ -36,7 +36,10 @@ const api = X.api = {
   },
   async del(list, id) { sperre(); return A.deleteItem(list, id); },
   // Lookup der TM-Listen über SharePoint-REST (wie die App). Ein leerer Wert leert das Feld.
-  async lookup(list, id, vals) { sperre(); return A.patchLookups(list, id, vals); },
+  // Diese Schnittstelle antwortet auch dann mit «in Ordnung», wenn sie ein Feld abgelehnt hat. Die Ablehnung steht in der Antwort.
+  async lookup(list, id, vals) { sperre(); const r = await A.patchLookups(list, id, vals), v = r && ((r.d && r.d.ValidateUpdateListItem) || r.value), zs = (v && v.results) || (Array.isArray(v) ? v : []);
+    const f = zs.find((z) => z && z.HasException); if (f) throw new Error("SharePoint hat die Änderung nicht gespeichert (" + (f.FieldName || "Feld") + (f.ErrorMessage ? ": " + f.ErrorMessage : "") + ").");
+    return r; },
   // Schnelländerung: vorher prüfen, ob der Eintrag noch so aussieht wie auf dem Bildschirm
   async pruefe(list, id, erwartet) {
     sperre();
