@@ -802,6 +802,88 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await p.close();
   }
 
+  // ═══ M. Bestehende Funktionen in der neuen Fassung ════════════════════
+  // Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Excel- und Kalender-Export: Programmteile der bestehenden App, hier im Pilot geprüft.
+  console.log("M. Bestehende Funktionen in der neuen Fassung");
+  {
+    const lib = (n) => { try { return fs.readFileSync(path.join(__dirname, "node_modules", n)); } catch (e) { return null; } };
+    const jspdf = lib("jspdf/dist/jspdf.umd.min.js"), autot = lib("jspdf-autotable/dist/jspdf.plugin.autotable.min.js"), xlsx = lib("xlsx/dist/xlsx.full.min.js");
+    p = await oeffne("");
+    await p.route(/cdnjs\.cloudflare\.com.*jspdf\.umd/, (r) => jspdf ? r.fulfill({ contentType: "text/javascript", body: jspdf }) : r.abort());
+    await p.route(/cdnjs\.cloudflare\.com.*autotable/, (r) => autot ? r.fulfill({ contentType: "text/javascript", body: autot }) : r.abort());
+    const setze = (form, werte) => p.evaluate(([f, w]) => { const el = document.getElementById(f); Object.keys(w).forEach((k) => { const i = el.querySelector('[name="' + k + '"]'); i.value = w[k]; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); }); }, [form, werte]);
+    const ab = async (form) => { await p.evaluate((f) => document.getElementById(f).requestSubmit(), form); await p.waitForFunction(() => !document.querySelector("form"), null, { timeout: 8000 }).catch(() => {}); await ruhe(p); };
+    const laden = async (fn) => { const [d] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), p.evaluate(fn)]); return { name: d.suggestedFilename(), inhalt: fs.readFileSync(await d.path()) }; };
+
+    // Projekt
+    let nP = await anzahl(p, "ProjekteTM");
+    await p.evaluate(() => ctrl.openProjektForm(null)); await setze("projekt-form", { title: "Prüfprojekt Bestand", projektNr: "TM-2026-99", firmaLookupId: "7", ansprechpartnerLookupId: "201", linkProjektOrdner: "https://example.com/ordner", ansatzEinsatz: "2400", ansatzKonzeption: "225", konzeptionsrahmenTage: "3" }); await ab("projekt-form");
+    if ((await anzahl(p, "ProjekteTM")) !== nP + 1) throw new Error("Prüfprojekt wurde nicht angelegt: " + (await meldung(p)) + " " + JSON.stringify(p.fehler).slice(0, 400));
+    const pNeu = await letzter(p, "ProjekteTM"), pidN = Number(pNeu.id);
+    gleich("M1 Projekt angelegt, mit Firma, Ansatz und Rahmen", [await anzahl(p, "ProjekteTM"), pNeu.Title, pNeu.FirmaLookupIdLookupId, pNeu.KonzeptionsrahmenTage], [nP + 1, "Prüfprojekt Bestand", "7", 3]);
+    await p.evaluate((i) => ctrl.openProjektForm(i), pidN); await setze("projekt-form", { title: "Prüfprojekt Bestand, geändert" }); await ab("projekt-form");
+    gleich("M2 Projekt geändert, die übrigen Angaben bleiben", [(await feld(p, "ProjekteTM", pidN)).Title, (await feld(p, "ProjekteTM", pidN)).ProjektNr], ["Prüfprojekt Bestand, geändert", "TM-2026-99"]);
+    ok("M3 das neue Projekt steht in der Projektliste", await p.evaluate((i) => { TMX.pl.q = ""; TMX.pl.status = "aktiv"; TMX.pl.jahr = ""; ctrl.navigate("projekte"); return !!document.querySelector('.tmx-ptab tr[data-pid="' + i + '"]'); }, pidN));
+
+    // Einsatz
+    const gestern = await p.evaluate(() => TMX.u.add(TMX.u.today(), -1));
+    let nE = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pidN); await p.click('#einsatz-form button:text-is("Einsatz (Tag)")'); await setze("einsatz-form", { datum: gestern, titel: "Prüfeinsatz", ort: "St. Gallen", personLookupId: "102" }); await ab("einsatz-form");
+    if ((await anzahl(p, "EinsaetzeTM")) !== nE + 1) throw new Error("Prüfeinsatz wurde nicht angelegt: " + (await meldung(p)) + " " + JSON.stringify(p.fehler).slice(0, 400));
+    const eN = await letzter(p, "EinsaetzeTM"), eidN = Number(eN.id);
+    gleich("M4 Einsatz angelegt: Projekt und Referent über die REST-Schnittstelle, Betrag aus dem Ansatz", [await anzahl(p, "EinsaetzeTM"), eN.Title, eN.ProjektLookupIdLookupId, eN.PersonLookupId0LookupId, await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, eidN)], [nE + 1, "Prüfeinsatz", String(pidN), "102", 2400]);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eidN); await setze("einsatz-form", { ort: "Wil" }); await ab("einsatz-form");
+    gleich("M5 Einsatz geändert, Referent und Zusage-Feld bleiben", [(await feld(p, "EinsaetzeTM", eidN)).Ort, (await feld(p, "EinsaetzeTM", eidN)).PersonLookupId0LookupId], ["Wil", "102"]);
+
+    // Aufwand
+    let nK = await anzahl(p, "KonzeptionTM");
+    await p.evaluate((i) => ctrl.openKonzeptionForm(null, i), pidN); await p.click('#konzeption-form button:text-is("Konzeption")'); await p.click('#konzeption-form button:text-is("verrechenbar")'); await setze("konzeption-form", { datum: gestern, titel: "Prüfaufwand", aufwandStunden: "4", personLookupId: "102" }); await ab("konzeption-form");
+    if ((await anzahl(p, "KonzeptionTM")) !== nK + 1) throw new Error("Prüfaufwand wurde nicht angelegt: " + (await meldung(p)) + " " + JSON.stringify(p.fehler).slice(0, 400));
+    const kN = await letzter(p, "KonzeptionTM"), kidN = Number(kN.id);
+    gleich("M6 Aufwand angelegt", [await anzahl(p, "KonzeptionTM"), kN.Title, kN.ProjektLookupIdLookupId], [nK + 1, "Prüfaufwand", String(pidN)]);
+    await p.evaluate((i) => ctrl.openKonzeptionForm(i), kidN); await setze("konzeption-form", { aufwandStunden: "6" }); await ab("konzeption-form");
+    ok("M7 Aufwand geändert", Number(await p.evaluate((i) => state.enriched.konzeption.find((k) => k.id === i).aufwandStunden, kidN)) === 6);
+
+    // Abrechnung mit PDF
+    const stand1 = await p.evaluate((i) => { const s = TMX.abrStand(TMX.u.proj(i)); return [s.e.length, s.k.length, s.betrag]; }, pidN);
+    ok("M8 Einsatz und Aufwand sind bereit zur Abrechnung", stand1[0] === 1 && stand1[1] === 1 && stand1[2] > 2400, stand1);
+    const nA0 = await anzahl(p, "AbrechnungenTM");
+    await p.evaluate((i) => TMX.abrStart(i), pidN); await p.waitForTimeout(150);
+    let pdf = null;
+    if (jspdf && autot) { pdf = await laden(() => { document.querySelector(".ae-btn-s").click(); }).catch((e) => ({ fehler: String(e) })); await ruhe(p); await p.waitForTimeout(300); }
+    else { await p.click(".ae-btn-s"); await ruhe(p); await p.waitForTimeout(300); }
+    const aN = await letzter(p, "AbrechnungenTM"), aidN = Number(aN.id);
+    gleich("M9 Abrechnung erstellt, Einsatz und Aufwand sind ihr zugeordnet", [await anzahl(p, "AbrechnungenTM"), (await feld(p, "EinsaetzeTM", eidN)).AbrechnungLookupID0LookupId, await p.evaluate((i) => state.enriched.konzeption.find((k) => k.id === i).abrechnungLookupId, kidN)], [nA0 + 1, String(aidN), aidN]);
+    gleich("M10 der Betrag der Abrechnung ist der Betrag aus «Bereit zur Abrechnung»", await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aidN), stand1[2]);
+    if (jspdf && autot) {
+      ok("M11 beim Abrechnen entsteht ein PDF", pdf && !pdf.fehler && /\.pdf$/.test(pdf.name) && pdf.inhalt.slice(0, 5).toString() === "%PDF-" && pdf.inhalt.length > 3000, pdf && (pdf.fehler || [pdf.name, pdf.inhalt.length]));
+      const pdf2 = await laden((() => { ctrl.abrDownloadPdf(Number(TM_DEMO.db.AbrechnungenTM[TM_DEMO.db.AbrechnungenTM.length - 1].id)); })).catch((e) => ({ fehler: String(e) }));
+      ok("M12 das PDF lässt sich aus der Liste «Erstellt» nochmals laden", pdf2 && !pdf2.fehler && pdf2.inhalt.slice(0, 5).toString() === "%PDF-", pdf2 && pdf2.fehler);
+    } else console.log("  (PDF nicht geprüft: Bibliotheken fehlen. Einmal «npm install» im Ordner tests/ ausführen.)");
+    await p.evaluate((i) => ctrl.abrSetStatus(i, "bezahlt"), aidN); await ruhe(p); await p.waitForTimeout(200);
+    gleich("M13 Stand der Abrechnung auf «bezahlt» gesetzt", (await feld(p, "AbrechnungenTM", aidN)).Status, "bezahlt");
+
+    // Exporte
+    if (xlsx) { await p.addScriptTag({ content: xlsx.toString() });
+      const x = await laden(() => { ctrl.exportXlsx(); }).catch((e) => ({ fehler: String(e) }));
+      ok("M14 Excel-Export liefert eine Datei mit den drei Blättern", x && !x.fehler && /\.xlsx$/.test(x.name) && x.inhalt.slice(0, 2).toString() === "PK" && x.inhalt.length > 4000, x && (x.fehler || [x.name, x.inhalt.length]));
+    } else console.log("  (Excel-Export nicht geprüft: Bibliothek fehlt.)");
+    const ics = await laden((() => { ctrl.exportEinsatzIcs(Number(TM_DEMO.db.EinsaetzeTM[TM_DEMO.db.EinsaetzeTM.length - 1].id)); })).catch((e) => ({ fehler: String(e) }));
+    ok("M15 Kalender-Export eines Einsatzes ist eine gültige .ics-Datei", ics && !ics.fehler && /\.ics$/.test(ics.name) && /BEGIN:VCALENDAR[\s\S]*BEGIN:VEVENT[\s\S]*SUMMARY:[\s\S]*END:VCALENDAR/.test(ics.inhalt.toString()), ics && (ics.fehler || ics.inhalt.toString().slice(0, 200)));
+
+    // Löschen: Abrechnung, Einsatz, Aufwand, Projekt mit allem, was dazugehört
+    await p.evaluate((i) => ctrl.deleteAbrechnung(i), aidN); await ruhe(p); await p.waitForTimeout(300);
+    gleich("M16 Abrechnung gelöscht: Einsatz und Aufwand sind wieder offen", [await feld(p, "AbrechnungenTM", aidN), (await feld(p, "EinsaetzeTM", eidN)).AbrechnungLookupID0LookupId || "", await p.evaluate((i) => state.enriched.konzeption.find((k) => k.id === i).abrechnungLookupId || 0, kidN)], [null, "", 0]);
+    await p.evaluate((i) => ctrl.openProjekt(i), pidN); await p.evaluate(() => TMX.pdSet ? TMX.pdSet("planauf") : null); await p.waitForTimeout(100);
+    await p.evaluate((i) => { TM_DEMO.db.ProjektaufgabenTM.push({ id: "9500", fields: { id: "9500", Title: "Pendenz des Prüfprojekts", ProjektId: i, Status: "offen" } }); TM_DEMO.db.PlanElementeTM.push({ id: "9501", fields: { id: "9501", Title: "Schritt des Prüfprojekts", ProjektId: i, Art: "Gate", Spur: "Transfer" } }); }, pidN);
+    await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+    await p.evaluate((i) => ctrl._deleteProjektConfirmed(i), pidN); await ruhe(p); await p.waitForTimeout(400);
+    gleich("M17 Projekt gelöscht: Einsatz, Aufwand, Pendenz und Planschritt gehen mit", [await feld(p, "ProjekteTM", pidN), await feld(p, "EinsaetzeTM", eidN), await feld(p, "KonzeptionTM", kidN), await feld(p, "ProjektaufgabenTM", 9500), await feld(p, "PlanElementeTM", 9501)], [null, null, null, null, null]);
+    gleich("M18 die Anzahl Projekte, Einsätze und Aufwände ist wieder wie am Anfang", [await anzahl(p, "ProjekteTM"), await anzahl(p, "EinsaetzeTM"), await anzahl(p, "KonzeptionTM")], [nP, nE, nK]);
+    gleich("M19 keine Fehler in der Konsole", p.fehler, []);
+    await p.close();
+  }
+
   // ═══ H. Go-Live-Probe ═════════════════════════════════════════════════
   // In einer Kopie des Repositorys: Go-Live einspielen, die produktive Fassung im Browser prüfen, Go-Live zurücknehmen.
   console.log("H. Go-Live-Probe (in einer Kopie)");
