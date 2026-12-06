@@ -286,12 +286,28 @@ X.fiKatSet = (k) => { X.fiKat = k; state.ui.selectedFirmaId = null; ctrl.render(
 X.fiKatLeiste = () => !mitKat() ? "" : '<div class="tmx-seg" id="tmx-fi-wahl" role="group" aria-label="Kategorie">' + katListe().map((k) => [k, MEHRZ[k] || k]).concat([["", "Alle"]]).map((k) =>
   '<button class="' + (X.fiKat === k[0] ? "active" : "") + '" aria-pressed="' + (X.fiKat === k[0]) + '" data-kat="' + esc(k[0]) + '" onclick="TMX.fiKatSet(this.dataset.kat)">' + esc(k[1]) + "</button>").join("") + "</div>";
 
+// Eine Zeile der Firmenliste in der Form der Übersicht: Kachel, Name mit Ort darunter, Werte ohne Striche.
+// Der Punkt, der zeigt, wie lange die letzte Aktivität her ist, steht bei dieser Angabe statt vor dem Namen.
+const PUNKT = [["#16a34a", "in den letzten 30 Tagen"], ["#d97706", "vor mehr als 30 Tagen"], ["#dc2626", "vor mehr als 90 Tagen"]];
+const fiZeile = (z, t0, kommend) => { const f = state.data.firms.find((y) => y.id === Number(z.dataset.id)), nz = z.querySelector(".fi-td-name"); if (!f || !nz || nz.querySelector(".tmx-zl")) return;
+  const punkt = nz.querySelector(".fi-dot-sig"), cz = z.querySelector(".fi-td-crm"), pz = z.querySelector(".fi-td-proj"), ez = z.querySelector(".fi-td-next"), kz = z.querySelector(".fi-td-kont");
+  nz.innerHTML = '<span class="tmx-zl">' + X.firmaKachel(f.title) + '<span class="tmx-zl-t"><b>' + esc(f.title) + (f.vip ? '<span class="fi-vip">VIP</span>' : "") + "</b>" + (f.ort ? "<small>" + esc(f.ort) + "</small>" : "") + "</span></span>";
+  if (cz) { const text = cz.textContent.trim(), farbe = punkt ? punkt.style.backgroundColor : "", stufe = PUNKT.find((p) => { const i = document.createElement("i"); i.style.color = p[0]; return i.style.color === farbe; });
+    cz.innerHTML = text && text !== "—" ? (stufe ? '<span class="fi-dot-sig" style="background:' + stufe[0] + '" title="Letzte Aktivität ' + stufe[1] + '"></span>' : "") + esc(text) : ""; }
+  if (kz && kz.textContent.trim() === "0") kz.classList.add("null");
+  if (pz) pz.innerHTML = pz.textContent.trim() === "—" ? "" : esc(pz.textContent.trim());
+  const x = kommend.get(f.id);
+  if (ez) ez.innerHTML = x ? '<span class="tmx-zl-t"><b>' + U.wt(x.d) + ", " + U.dmy(x.d) + "</b><small>" + esc(x.e.title || x.e.kategorie || "") + "</small></span>" : "";
+};
+
 X.after.push((r) => {
   if (r === "firmen") {
     const bar = document.querySelector(".fi-toolbar");
     if (bar && !bar.querySelector(".tmx-neu-firma")) bar.insertAdjacentHTML("beforeend", '<button class="tm-btn tm-btn-sm tm-btn-primary tmx-neu-firma" onclick="TMX.firmaOpen()">+ Firma</button>');
-    const zeilen = [...document.querySelectorAll("tr[data-action='fi-select']")], mit = mitKat(); let n = 0;
-    zeilen.forEach((z) => { z.tabIndex = 0; z.setAttribute("role", "link"); const da = !mit || !X.fiKat || katVon(z.dataset.id) === X.fiKat; z.hidden = !da; if (da) n++; });
+    const zeilen = [...document.querySelectorAll("tr[data-action='fi-select']")], mit = mitKat(), t0 = U.today(), kommend = new Map(); let n = 0;
+    // Nächster Einsatz je Firma: einmal für alle Zeilen bestimmt
+    U.einsaetze().filter((x) => x.p && x.p.firmaLookupId && x.d >= t0).forEach((x) => { const v = kommend.get(x.p.firmaLookupId); if (!v || x.d < v.d) kommend.set(x.p.firmaLookupId, x); });
+    zeilen.forEach((z) => { z.tabIndex = 0; z.setAttribute("role", "link"); const da = !mit || !X.fiKat || katVon(z.dataset.id) === X.fiKat; z.hidden = !da; if (da) n++; fiZeile(z, t0, kommend); });
     // Zeile über der Tabelle: was gezeigt wird und was ausgeblendet ist
     const meta = document.querySelector(".fi-meta"), weg = zeilen.length - n, was = !mit || !X.fiKat ? (n === 1 ? "Firma" : "Firmen") : n === 1 ? X.fiKat : MEHRZ[X.fiKat] || X.fiKat;
     if (meta) meta.innerHTML = '<b id="tmx-fi-n">' + n + "</b> " + esc(was) + (weg ? ' <span class="tmx-fi-weg">· ' + weg + (weg === 1 ? " weitere Firma ist" : " weitere Firmen sind") + ' ausgeblendet <button class="tmx-btn link" onclick="TMX.fiKatSet(\'\')">Alle zeigen</button></span>' : "");

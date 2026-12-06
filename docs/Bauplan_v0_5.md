@@ -1,6 +1,6 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 6. Dezember 2026, ergänzt nach dem vierten Klicktest | ersetzt Bauplan 0.4**
+**Stand 6. Dezember 2026, ergänzt nach dem fünften Klicktest | ersetzt Bauplan 0.4**
 **Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
 
 ## Begriffe
@@ -135,6 +135,39 @@ Die Zahl «Noch nicht abgerechnet» in der Auswertung gilt für den gewählten Z
 
 **Annahme zur Firmenliste.** «Akquisition» ist in den Daten ein Segment, keine Kategorie. Firmen in Akquisition bleiben deshalb unter «Kunden» sichtbar. Sollen sie ausgeblendet sein, braucht es dafür eine eigene Regel.
 
+### Anpassungen nach dem fünften Klicktest
+
+Rückmeldung des Auftraggebers: Das Design bricht. Die Übersicht ist zugänglich, die anderen Darstellungen fallen deutlich ab. Leitsatz der Umsetzung: **ein Seitenkopf, eine Zeilensprache**, beide von der Übersicht übernommen.
+
+| Was abfiel | Umsetzung |
+|---|---|
+| Jede Seite hatte einen anderen Kopf: kleiner Titel, Reiter, Filter und Knöpfe an wechselnden Stellen | Alle Hauptseiten haben denselben Kopf wie die Übersicht: oben eine graue Zeile, die sagt, was die Seite zeigt (zum Beispiel «132 Kunden · 68 weitere Firmen sind ausgeblendet»), darunter der grosse Titel, daneben die Reiter der Unterseiten, rechts die Knöpfe. Titel und erste Karte stehen auf allen Hauptseiten an derselben Stelle |
+| Suche und Filter lagen lose auf dem Hintergrund | Sie stehen im Kopf der Karte, deren Liste sie filtern |
+| Listen waren enge Tabellen mit Strichen, Farbmarken und Sortierpfeilen in jeder Spalte | Zeilen wie auf der Übersicht: vorn eine Kachel (Kürzel der Firma oder Datum), dann der Haupttext kräftig und der Nebentext grau darunter. Leere Felder bleiben leer. Der Stand ist Punkt und Wort. Der Sortierpfeil steht nur an der sortierten Spalte, an den übrigen erscheint er beim Überfahren |
+| Zwei Knöpfe für die Ausgabe («Drucken» und «Export») | Ein Knopf «Drucken / Export» auf jeder Liste. Auf Auswertung und «Abzurechnen» heisst er «Export» |
+| Karten füllten immer die ganze Fensterhöhe | Eine Karte ist so hoch wie ihr Inhalt, höchstens so hoch wie das Fenster. Lange Listen scrollen in der Karte, Filter und Spaltenköpfe bleiben stehen |
+| Telefon: Listen ohne Rand, Projektliste als Karte | Alle Listen sind Karten mit Rand wie auf der Übersicht. Die ganze Seite scrollt, Suche und Filter wandern mit nach oben weg |
+
+| Begriff | Regel |
+|---|---|
+| **Hauptseite** | Übersicht, Firmen, Projekte (Alle Projekte, Einsätze, Aufwand, Auswertung), Kalender, Abrechnung (Abzurechnen, Erstellt). Einzelseiten (Firma, Projekt, Abrechnung erstellen) behalten «Zurück» und Pfad |
+| **Kalender** | Der gezeigte Zeitraum ist der Titel der Seite, zum Beispiel «Dezember 2026» |
+| **Kachel der Firma** | Zwei Buchstaben aus den ersten zwei Wörtern des Namens. Rechtsformen wie AG oder GmbH zählen nicht. Die Farbmarken je Firma in Einsätze und Aufwand entfallen |
+| **Datumskachel** | Wochentag, Tag, Monat. Das Jahr steht nur dabei, wenn es nicht das laufende ist. Im Ausdruck steht das volle Datum |
+| **Farbige Marke** | Steht in den Listen Einsätze und Aufwand nur noch, wo etwas zu tun ist («Referent offen», «Klärung nötig»). Segment und VIP der Firma bleiben Marken |
+| **Punkt bei der Firma** | Steht in der Spalte «Letzte CRM-Aktivität» und nennt beim Überfahren seine Bedeutung |
+| **Export** | «Excel oder Outlook» im Menü und der Knopf «Export» öffnen den bestehenden Export-Dialog unverändert. Die alte Schaltfläche «Export» oben rechts ist ausgeblendet. Diese Regel ersetzt die Aufteilung der Knöpfe aus dem vierten Klicktest |
+| **Stelle beim Neuzeichnen** | Wird dieselbe Seite neu gezeichnet, bleibt die Liste an der Stelle stehen, an der man war. Das gilt neu auch für die Projektliste und für die Listen auf dem Telefon |
+
+**Entscheide ohne Vorgabe des Auftraggebers.** Die Rückmeldung nannte kein Zielbild. Folgende Punkte hat Claude Code entschieden; jeder lässt sich einzeln zurücknehmen.
+
+| Entscheid | Folge |
+|---|---|
+| Zwei Zeilen Text je Eintrag in allen Listen | Zeilenhöhe bei 1440 × 900: Projekte 63 statt 39 px, Firmen 63 statt 58 px, Einsätze und Aufwand 69 statt 61 px. Die Projektliste zeigt dadurch rund 11 statt 17 Projekte ohne Scrollen |
+| Farbmarken je Firma entfernt, Stand als Punkt und Wort | Ruhigeres Bild; die Firma ist nur noch am Namen erkennbar |
+| Ein Knopf «Drucken / Export» | Der bestehende Export liegt einen Klick tiefer |
+| Zeitraum als Titel des Kalenders | Das Wort «Kalender» steht nur noch in der Navigation |
+
 ## 3. Umfang und Schalter
 
 | Teil | Braucht in SharePoint | Ohne diese Felder |
@@ -240,10 +273,11 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
 | G | Filterleiste auf Einsätze, Aufwand, Firmen und erstellten Abrechnungen (Auswahl, Jahr, Suche, Löschen, Einzelheiten, Telefon). Raster: linker und rechter Rand jeder Seite. Projektplan: eine Zeile je Spur, Lage auf der Achse, nichts überdeckt sich, auch bei 44 Einsätzen und breiten Beschriftungen |
 | H | Weg zurück: Knopf, Pfad, Zurück-Taste des Browsers, offenes Formular. Kontakt-Ansicht mit Adresse, auch ohne Adresse und bei «Privatpersonen». Einsatz im Plan: zuteilen, Zusage, Uhrzeit, Bearbeiten, Schreibsperre. Drucken: Kalender in vier Ansichten, Projektplan, Listen, auch im schmalen Fenster. Export: Dateien werden erzeugt und gelesen (CSV, .ics), Aufruf der Excel-Bibliothek, Verhalten im Entwurf mit «Tabelle kopieren» |
+| I | Seitenkopf und Zeilen: Titel und erste Karte stehen auf jeder Hauptseite wie auf der Übersicht (drei Breiten). Zeile über dem Titel, Reiter an fester Stelle, Filter in der Karte, kein Strich als Platzhalter, Kacheln, Punkt und Wort, Sortierpfeil. Ein Knopf für Drucken und Export, der bestehende Export öffnet sich unverändert. Projektliste mit 49 Projekten scrollt in der Karte. Telefon: ganze Seite scrollt, Stelle bleibt beim Neuzeichnen |
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem vierten Klicktest: 351 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
+Stand 6. Dezember 2026, nach dem fünften Klicktest: 417 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
 
 Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 
@@ -259,13 +293,14 @@ Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbr�
 | Excel-Datei mit der Bibliothek der App (Fassung 0.20.3) | Die Quelle war in der Prüfumgebung nicht erreichbar. Geprüft ist mit Fassung 0.18.5 derselben Bibliothek |
 | Einlesen der .ics-Datei in Outlook | nicht ausgeführt. Geprüft ist der Inhalt der Datei |
 | Zurück-Taste des Browsers im Entwurf (eingebettete Vorschau) | dort nicht prüfbar. Der Knopf «Zurück» der App arbeitet unabhängig davon |
+| Listen mit den echten Daten (132 Firmen, lange Namen, fehlende Angaben) | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit erfundenen Daten, die Firmenliste zusätzlich von Hand mit 132 nachgestellten Firmen |
 | Projektplan mit den echten Daten eines grossen Projekts | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit nachgestellten 44 Einsätzen |
 
 ## 9. Nächste Schritte
 
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Fünfter Klicktest im Pilot (lesen, drucken, exportieren) und im Entwurf (speichern) | Auftraggeber |
+| 1 | Sechster Klicktest im Pilot (lesen, drucken, exportieren) und im Entwurf (speichern) | Auftraggeber |
 | 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
 | 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
 | 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |

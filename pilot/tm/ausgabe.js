@@ -18,7 +18,7 @@ X.ausMenu = (knopf, eintraege) => { const alt = document.getElementById("tmx-aus
 };
 document.addEventListener("click", (ev) => { if (!ev.target.closest(".tmx-ausk")) { const m = document.getElementById("tmx-aus"); if (m) m.remove(); } }, true);
 // Knopf für Seiten: «Drucken / Export» mit Menü oder «Drucken» allein
-X.ausKnopf = (id, js, text) => '<button class="tmx-btn tmx-ausk" id="' + id + '" onclick="' + js + '" aria-haspopup="' + (text ? "false" : "true") + '">' + icon("drucken") + "<span>" + (text || "Drucken / Export") + "</span></button>";
+X.ausKnopf = (id, js, text) => '<button class="tmx-btn tmx-ausk" id="' + id + '" onclick="' + js + '" aria-haspopup="' + (text ? "false" : "true") + '">' + icon(text === "Export" ? "tabelle" : "drucken") + "<span>" + (text || "Drucken / Export") + "</span></button>";
 
 // ── Druckansicht ───────────────────────────────────────────────────────
 // Das Blatt steht als eigene Fläche über der App. Gedruckt wird nur das Blatt, im Format A4 (quer oder hoch).
@@ -106,8 +106,13 @@ X.aus = {
 // Die Tabelle wird für das Blatt neu aufgebaut: Text in festen Spalten. So hängt der Druck nicht von der Fensterbreite ab
 // (schmale Fenster zeigen dieselbe Tabelle als Karten).
 const LISTEN = { projekte: ["Projekte", "Projekt", "Projekte"], einsaetze: ["Einsätze", "Einsatz", "Einsätze"], konzeption: ["Aufwand", "Eintrag", "Einträge"], abrechnungen: ["Abrechnungen", "Abrechnung", "Abrechnungen"], firmen: ["Firmen", "Firma", "Firmen"] };
-const stuecke = (el) => { const k = el.cloneNode(true); k.querySelectorAll("svg, [hidden], [aria-hidden='true'], .ei-av, .fi-dot-sig").forEach((x) => x.remove());
-  return [...k.childNodes].map((n) => (n.textContent || "").replace(/\s+/g, " ").trim()).filter((t) => t && t !== "—"); };
+// Text einer Zelle in Stücken: zuerst die Hauptzeile, dann die Unterzeilen. Kacheln und Balken sind Schmuck;
+// wo eine Kachel den Text trägt (Datum), steht er für das Blatt in data-druck.
+const stuecke = (el) => { const k = el.cloneNode(true);
+  k.querySelectorAll("[data-druck]").forEach((x) => x.replaceWith(document.createTextNode(x.dataset.druck)));
+  k.querySelectorAll("svg, [hidden], [aria-hidden='true'], .ei-av, .fi-dot-sig, .tmx-meter").forEach((x) => x.remove());
+  const kern = k.querySelector(".tmx-zl-t") || k;
+  return [...kern.childNodes].map((n) => (n.textContent || "").replace(/\s+/g, " ").trim()).filter((t) => t && t !== "—"); };
 // Was eingeschränkt ist, steht unter dem Titel: gelesen aus der Leiste über der Liste
 const filterText = () => { const bar = document.querySelector("#view-root .tmx-leiste"), t = []; if (!bar) return t;
   const su = bar.querySelector("input"); if (su && su.value.trim()) t.push("Suche: " + su.value.trim());
@@ -119,7 +124,7 @@ X.listeDruck = () => { const r = state.filters.route, tab = document.querySelect
   const zeilen = tab ? [...tab.querySelectorAll("tbody tr")].filter((z) => !z.hidden && !z.classList.contains("tmx-fi-leer") && z.querySelector("td")) : [];
   const unter = (n) => [n + " " + L[n === 1 ? 1 : 2]].concat(filterText()).join(" · ");
   // Die erstellten Abrechnungen stehen als Karten in der Liste: für das Blatt werden sie zu Zeilen
-  const karten = r === "abrechnungen" ? [...document.querySelectorAll("#view-root .abr-card[data-action='abr-select']")] : [], kt = (k, q) => ((k.querySelector(q) || {}).textContent || "").replace(/\s+/g, " ").trim();
+  const karten = r === "abrechnungen" ? [...document.querySelectorAll("#view-root .abr-card[data-action='abr-select']")] : [], kt = (k, q) => { const el = k.querySelector(q), dd = el && el.querySelector("[data-druck]"); return (dd ? dd.dataset.druck : (el || {}).textContent || "").replace(/\s+/g, " ").trim(); };
   if (karten.length) return X.druck({ titel: L[0], unter: unter(karten.length), quer: true, html: '<div class="tmx-druck-liste">' +
     X.druckTab(["Datum", "Abrechnung", "Firma und Projekt", "Status", "Betrag"], karten.map((k) => [kt(k, ".abr-card-date"), kt(k, ".abr-card-title"), kt(k, ".abr-card-meta"), kt(k, ".abr-card-betrag + div"), kt(k, ".abr-card-betrag")]), [4]) + "</div>" });
   if (!zeilen.length) return X.msg("Die Liste ist leer. Es gibt nichts zu drucken.", "error");
@@ -137,5 +142,12 @@ X.firmenExport = () => { const ids = [...document.querySelectorAll("tr[data-acti
       state.enriched.projekte.filter((p) => p.firmaLookupId === id && !p.archiviert).length, state.data.tasks.filter((a) => kid.has(a.kontaktId) && X.aufgOffen(a.status)).length, letzte, naechst]; });
   X.tabelle("Firmen", [{ name: "Firmen", kopf: ["Firma", "Adresse", "PLZ", "Ort", "Land", "Hauptnummer", "Kategorie", "Segment", "VIP", "Kontakte", "Laufende Projekte", "Offene Aufgaben", "Letzte Aktivität", "Nächster Einsatz"], zeilen }]);
 };
-X.listeAus = (b) => X.ausMenu(b, [["TMX.listeDruck()", "drucken", "Drucken", "Die Liste, wie sie jetzt gezeigt wird."], ["TMX.firmenExport()", "tabelle", "Excel-Liste", "Die gezeigten Firmen mit Adresse und Kennzahlen."]]);
+// Ein Knopf für jede Liste: Drucken und Export. Bei den Firmen ist der Export die Firmenliste, sonst der Export der bestehenden App.
+X.listeAus = (b) => X.ausMenu(b, [["TMX.listeDruck()", "drucken", "Drucken", "Die Liste, wie sie jetzt gezeigt wird."],
+  state.filters.route === "firmen" ? ["TMX.firmenExport()", "tabelle", "Excel-Liste", "Die gezeigten Firmen mit Adresse und Kennzahlen."]
+    : ["TMX.exportBasis(document.getElementById('" + b.id + "'))", "tabelle", "Excel oder Outlook", "Projekte, Einsätze und Aufwand als Datei, mit Auswahl nach Jahr, Firma und Person."]]);
+// Der Export der bestehenden App (Excel und Outlook) öffnet unverändert, nur am neuen Knopf statt am alten
+X.exportBasis = (knopf) => { const m = document.getElementById("tmx-aus"); if (m) m.remove();
+  ctrl.toggleExportDropdown(); const dd = document.getElementById("tm-export-dd"); if (!dd || !knopf) return;
+  const b = knopf.getBoundingClientRect(); dd.style.top = Math.round(b.bottom + 6) + "px"; dd.style.right = Math.max(10, Math.round(window.innerWidth - b.right)) + "px"; };
 })();

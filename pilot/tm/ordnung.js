@@ -29,7 +29,8 @@ X.init = async () => {
     FOLGE.forEach((sel) => { const b = q(bn, sel); if (b) bn.appendChild(b); });
   }
   const root = document.getElementById("view-root");
-  if (root && !document.getElementById("tmx-sub")) root.insertAdjacentHTML("beforebegin", '<div id="tmx-sub" class="tmx-sub" hidden></div>');
+  if (root && !document.getElementById("tmx-sub")) { root.insertAdjacentHTML("beforebegin", '<div id="tmx-sub" class="tmx-sub" hidden></div>');
+    if (window.ResizeObserver) new ResizeObserver(() => hoehe()).observe(document.getElementById("tmx-sub")); }
 };
 
 // ── Weg durch die App ──────────────────────────────────────────────────
@@ -82,22 +83,45 @@ const pfad = (r) => { const s = state.selection, teil = (text, js) => js ? '<but
   return '<button class="tmx-zur" id="tmx-zur" onclick="TMX.zurueck()" title="Zurück zu: ' + esc(ziel) + '" aria-label="Zurück zu: ' + esc(ziel) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Zurück</span></button>' +
     '<nav class="tmx-pfad" aria-label="Sie sind hier">' + ts.join('<i aria-hidden="true">›</i>') + "</nav>"; };
 
+// ── Seitenkopf ─────────────────────────────────────────────────────────
+// Jede Hauptseite hat denselben Kopf wie die Übersicht: oben eine Zeile mit dem Stand, darunter der Titel, daneben die Unterseiten, rechts die Aktionen.
+// Die Seiten liefern ihre Teile mit data-kopf: "k" Zeile über dem Titel · "t" Titel, wenn er wechselt (Kalender) · "r" Aktionen rechts · "weg" leere Hülle.
+const SOLO = { firmen: "Firmen", planen: "Kalender" };
+const kopf = (r, g) => '<div class="tmx-kopf-t"><div class="tmx-kopf-k" id="tmx-kopf-k"></div><h1 class="tmx-sub-l" id="tmx-kopf-titel">' + (g ? g.titel : SOLO[r]) + "</h1></div>" +
+  (g ? '<div class="tmx-seg" role="tablist" aria-label="Unterseiten">' + g.teile.map((a) => '<button class="' + (a[0] === r ? "active" : "") + '"' + (a[0] === r ? ' aria-current="page"' : "") + ' onclick="ctrl.navigate(\'' + a[0] + "')\">" + a[1] + "</button>").join("") + "</div>" : "") +
+  '<div class="tmx-kopf-r tmx-btns" id="tmx-kopf-r"></div>';
+const einsammeln = (g) => { const root = document.getElementById("view-root"), hol = (art) => [...root.querySelectorAll('[data-kopf="' + art + '"]')];
+  const k = document.getElementById("tmx-kopf-k"), t = document.getElementById("tmx-kopf-titel"), re = document.getElementById("tmx-kopf-r");
+  hol("k").forEach((el) => k.appendChild(el));
+  hol("t").forEach((el) => { t.textContent = el.textContent; el.remove(); });
+  hol("r").forEach((el) => { re.append(...el.children); el.remove(); });
+  hol("weg").forEach((el) => el.remove());
+  // Unterseiten ohne eigene Liste (Auswertung, Abzurechnen): der Export der bestehenden App bleibt erreichbar
+  if (g && !re.querySelector(".tmx-ausk") && X.ausKnopf) re.insertAdjacentHTML("afterbegin", X.ausKnopf("tmx-export", "TMX.exportBasis(this)", "Export"));
+};
+// Die Höhe des Kopfs ist nicht fest (schmale Fenster brechen um). Die Seite darunter füllt genau den Rest, damit nur die Liste scrollt.
+const hoehe = () => { const sub = document.getElementById("tmx-sub"); document.body.style.setProperty("--kopf-h", (sub && !sub.hidden ? Math.ceil(sub.getBoundingClientRect().height) : 0) + "px"); };
+
 const chrome = () => {
-  const r = state.filters.route, g = gruppe(r), einzel = EINZEL.includes(r);
+  const r = state.filters.route, g = gruppe(r), einzel = EINZEL.includes(r), haupt = !!g || !!SOLO[r];
   merke();
   document.body.classList.toggle("tmx-abr", !!g); // Unterseiten eines Bereichs
-  document.body.classList.toggle("tmx-leiste", !!g || einzel); // Leiste über der Seite sichtbar
+  document.body.classList.toggle("tmx-leiste", einzel); // Einzelseite: «Zurück» und Pfad über der Seite
+  document.body.classList.toggle("tmx-kopfseite", haupt);
   const abr = (g && g.key === "abr") || r === "abrechnung-erstellen";
   document.querySelectorAll("[data-xgroup]").forEach((b) => b.classList.toggle("active", abr));
   // Unterseiten und Einzelseiten zeigen ihren Bereich in der Navigation
   const heim = r === "firma-detail" ? "firmen" : (g && g.key === "projekte") || r === "projekt-detail" ? "projekte" : null;
   if (heim || abr) document.querySelectorAll(".tm-nav-btn[data-route], .tm-bn-item[data-route]").forEach((b) => b.classList.toggle("active", b.dataset.route === heim));
   const sub = document.getElementById("tmx-sub");
-  if (sub) { sub.hidden = !g && !einzel; sub.classList.toggle("einzel", einzel);
-    sub.innerHTML = einzel ? pfad(r) : g ? '<span class="tmx-sub-l">' + g.titel + '</span><div class="tmx-seg" role="tablist">' + g.teile.map((a) => '<button class="' + (a[0] === r ? "active" : "") + '"' + (a[0] === r ? ' aria-current="page"' : "") + ' onclick="ctrl.navigate(\'' + a[0] + "')\">" + a[1] + "</button>").join("") + "</div>" : ""; }
+  if (sub) { sub.hidden = !haupt && !einzel; sub.classList.toggle("einzel", einzel); sub.classList.toggle("kopf", haupt);
+    sub.innerHTML = einzel ? pfad(r) : haupt ? kopf(r, g) : "";
+    if (haupt) einsammeln(g);
+    hoehe(); }
   document.querySelectorAll(".kz-title").forEach((t) => { t.textContent = t.textContent.replace("Konzeption & Admin", "Aufwand"); });
 };
 document.body.classList.add("tmx-neu");
 const render1 = ctrl.render;
-ctrl.render = function () { render1.call(ctrl); if (X.bereit) chrome(); };
+// Vor dem Zeichnen leert sich der Kopf: was die vorige Seite dorthin gegeben hat, darf während des Zeichnens nicht mehr gefunden werden
+ctrl.render = function () { if (X.bereit) document.querySelectorAll("#tmx-kopf-k, #tmx-kopf-r").forEach((el) => { el.textContent = ""; }); render1.call(ctrl); if (X.bereit) chrome(); };
 })();

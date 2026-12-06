@@ -25,6 +25,7 @@ const zahl = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
 const chf0 = (n) => "CHF " + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "’");
 // Balken: Füllung trägt die Dringlichkeit, die Spur ist dieselbe Farbe in hell
 const meter = (pct, titel, sev) => '<span class="tmx-meter' + (sev ? " " + sev : "") + '" role="img" aria-label="' + esc(titel) + '" title="' + esc(titel) + '"><i style="width:' + Math.max(0, Math.min(100, Math.round(pct))) + '%"></i></span>';
+X.meter = meter;
 X.views.auswertung = () => {
   const z = X.zeitraum(), rows = X.awRows(z), sum = (k) => rows.reduce((s, r) => s + r[k], 0);
   const abg = sum("abg"), off = sum("off"), offDone = sum("offDone"), geplant = off - offDone, total = abg + off;
@@ -32,13 +33,14 @@ X.views.auswertung = () => {
   const teil = (v, cls, label) => v > 0 ? '<i class="' + cls + '" style="flex:' + Math.round(v) + ' 1 0" title="' + label + ": " + chf0(v) + '"></i>' : "";
   const leg = (cls, label, v) => '<div class="tmx-leg"><i class="' + cls + '"></i><span>' + label + "</span><b>" + chf0(v) + "</b></div>";
   const tabelle = rows.map((r) => { const p = r.p, tage = r.std / 8, kp = r.rahmen ? tage / r.rahmen * 100 : 0;
-    return '<tr class="click" tabindex="0" role="link" onclick="ctrl.openProjekt(' + p.id + ')" onkeydown="if(event.key===\'Enter\')ctrl.openProjekt(' + p.id + ')"><td><b>' + esc(p.title) + "</b><small>" + esc(p.firmaName) + " · #" + esc(p.projektNr || p.id) + "</small></td>" +
+    return '<tr class="click" tabindex="0" role="link" onclick="ctrl.openProjekt(' + p.id + ')" onkeydown="if(event.key===\'Enter\')ctrl.openProjekt(' + p.id + ')"><td><span class="tmx-zl">' + X.firmaKachel(p.firmaName) + '<span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>" + esc(p.firmaName) + " · #" + esc(p.projektNr || p.id) + "</small></span></span></td>" +
       '<td class="bar">' + (r.n ? meter(r.done / r.n * 100, r.done + " von " + r.n + " Einsätzen durchgeführt") + "<small>" + r.done + " von " + r.n + " durchgeführt</small>" : '<small class="solo">kein Einsatz im Zeitraum</small>') + "</td>" +
       '<td class="bar">' + (r.rahmen ? meter(kp, zahl(tage) + " von " + zahl(r.rahmen) + " Tagen Konzeption erfasst (" + Math.round(kp) + " %)", kp >= 100 ? "crit" : kp >= 80 ? "warn" : "") + "<small>" + zahl(tage) + " von " + zahl(r.rahmen) + " Tagen" + (kp >= 100 ? " · Rahmen überschritten" : "") + "</small>"
         : '<small class="solo">' + zahl(tage) + " Tage erfasst · Rahmen offen</small>") + "</td>" +
       '<td class="num">' + chf0(r.abg) + '</td><td class="num">' + chf0(r.off) + "</td></tr>"; }).join("");
   ui.render('<div class="tmx-dash tmx-seite"><div class="tmx-dash-in">' +
-    '<div class="tmx-leiste"><label class="tmx-zr"><span>Zeitraum</span><select class="tmx-in" id="tmx-aw-zeit" onchange="TMX.awSet(\'periode\', this.value)">' + opt("auto", "Standard (" + X.zeitraum("auto").label + ")") + opt("halb", "Letzte sechs Monate") + opt("jahr", "Kalenderjahr " + new Date().getFullYear()) + opt("alles", "Alle Einträge") + "</select></label></div>" +
+    '<div data-kopf="k">' + rows.length + (rows.length === 1 ? " aktives Projekt" : " aktive Projekte") + " · " + esc(z.label) + "</div>" +
+    '<div data-kopf="r" hidden><label class="tmx-fwahl tmx-zr"><span>Zeitraum</span><select id="tmx-aw-zeit" aria-label="Zeitraum" onchange="TMX.awSet(\'periode\', this.value)">' + opt("auto", "Standard (" + X.zeitraum("auto").label + ")") + opt("halb", "Letzte sechs Monate") + opt("jahr", "Kalenderjahr " + new Date().getFullYear()) + opt("alles", "Alle Einträge") + "</select></label></div>" +
     '<section class="tmx-stat wide tmx-umsatz"><div class="u-l"><span class="tmx-stat-l">Umsatz der aktiven Projekte · ' + esc(z.label) + '</span><span class="tmx-stat-v">' + chf0(total) + '</span></div><div class="u-r">' +
       (total > 0 ? '<div class="tmx-split" role="img" aria-label="Umsatz nach Stand der Abrechnung">' + teil(abg, "s1", "Abgerechnet") + teil(offDone, "s2", "Durchgeführt, noch nicht abgerechnet") + teil(geplant, "s0", "Geplant") + "</div>" : "") +
       '<div class="tmx-legs">' + leg("s1", "Abgerechnet", abg) + leg("s2", "Durchgeführt, noch nicht abgerechnet", offDone) + leg("s0", "Geplant", geplant) + "</div></div></section>" +
