@@ -26,13 +26,20 @@ A.patch = async (list, id, f) => { try { if (trifft(list, id) && tx.weg.length) 
     if (trifft(list, id) && !tx.geleert) { tx.geleert = true; const leer = Object.assign({}, tx.plus); tx.leerbar.forEach((k) => { if (!voll(f[k]) && voll(tx.alt[k])) leer[k] = null; });
       if (Object.keys(leer).length) await X.api.patch(list, id, leer); }
     return r; } catch (e) { if (tx) tx.fehler = e; throw e; } };
-A.patchLookups = async (list, id, vals) => { try { if (trifft(list, id) && tx.lookPlus) { vals = Object.assign({}, vals, tx.lookPlus); tx.lookPlus = null; } return await look0(list, id, vals); } catch (e) { if (tx) tx.fehler = e; throw e; } };
+A.patchLookups = async (list, id, vals) => { try { const mit = trifft(list, id) && tx.lookPlus; if (mit) { vals = Object.assign({}, vals, tx.lookPlus); tx.lookPlus = null; }
+    const r = await look0(list, id, vals);
+    // Was am entfernten Bezug hängt (Co-Betrag, Co-Zusage), geht erst weg, wenn SharePoint den Bezug wirklich entfernt hat
+    if (mit && Object.keys(tx.nach).length) await X.api.patch(list, id, tx.nach);
+    return r; } catch (e) { if (tx) tx.fehler = e; throw e; } };
 
-const klammer = (name, vor) => { const f0 = ctrl[name].bind(ctrl);
+const klammer = (name, form, vor) => { const f0 = ctrl[name].bind(ctrl);
   ctrl[name] = async function (fd) {
     if (tx) return; // ein zweiter Klick, während noch gespeichert wird
-    const t = { neu: [], fehler: null, geleert: false, weg: [], leerbar: [], plus: {}, lookPlus: null, alt: {}, list: null, id: null };
-    const halt = vor(fd, t); if (halt) return imFormular(halt);
+    const t = { neu: [], fehler: null, geleert: false, weg: [], leerbar: [], plus: {}, nach: {}, lookPlus: null, alt: {}, list: null, id: null };
+    // Ein Tippfehler in einem Zahlenfeld («2100e») liefert dem Programm ein leeres Feld. Das darf nicht als «geleert» gelten.
+    const fo = document.getElementById(form), krumm = fo && [...fo.querySelectorAll('input[type="number"]')].find((i) => i.validity && i.validity.badInput);
+    if (krumm) { try { krumm.focus(); } catch (e) { /* nicht sichtbar */ } return imFormular("Bitte eine gültige Zahl eingeben. Im markierten Feld steht etwas anderes als eine Zahl."); }
+    const halt = vor(fd, t, fo); if (halt) return imFormular(halt);
     const alt = document.getElementById("tmx-sicher-err"); if (alt) alt.remove();
     tx = t;
     try { return await f0(fd); }
@@ -45,35 +52,42 @@ const klammer = (name, vor) => { const f0 = ctrl[name].bind(ctrl);
 // Eine Position, die auf einer Abrechnung steht, bestimmt deren Betrag. Sie bleibt, wie sie ist, bis die Abrechnung gelöscht wird.
 const aufAbrechnung = (x) => !!x && x.abrechnung === "abgerechnet" && !!x.abrechnungLookupId && state.enriched.abrechnungen.some((a) => a.id === x.abrechnungLookupId);
 const GESPERRT = (was) => was + " steht auf einer Abrechnung. Ändern und Löschen sind erst möglich, wenn die Abrechnung gelöscht ist (Abrechnung › Erstellt).";
+// Die Projektauswahl der Formulare kennt keine archivierten Projekte und stellt dann still das erste aktive ein.
+// Ein Einsatz oder Aufwand in einem archivierten Projekt bleibt beim Bearbeiten in seinem Projekt.
+const bleibImProjekt = (fd, fo, pid) => { const pr = pid && state.enriched.projekte.find((x) => x.id === pid);
+  if (pr && pr.archiviert && fo && !fo.querySelector('select[name="projektLookupId"] option[value="' + pid + '"]')) fd.set("projektLookupId", String(pid)); };
 const bearbeitet = (fd) => fd.get("mode") === "edit" && Number(fd.get("itemId")) || 0;
 
-klammer("saveEinsatz", (fd, t) => { const id = bearbeitet(fd), kat = fd.get("kategorie");
-  for (const [k, name] of [["dauerStunden", "Stunden"], ["anzahlStueck", "Stück"], ["dauerTage", "Tage"]]) { const v = h.num(fd.get(k)); if (v !== null && v <= 0 && voll(fd.get(k))) return "Die Menge (" + name + ") muss grösser als 0 sein."; }
+klammer("saveEinsatz", "einsatz-form", (fd, t, fo) => { const id = bearbeitet(fd), kat = fd.get("kategorie");
+  const mFeld = { "Einsatz (Tag)": ["dauerTage", "Tage"], "Stunde": ["dauerStunden", "Stunden"], "Stück": ["anzahlStueck", "Stück"] }[kat];
+  if (mFeld) { const v = h.num(fd.get(mFeld[0])); if (v !== null && v <= 0 && voll(fd.get(mFeld[0]))) return "Die Menge (" + mFeld[1] + ") muss grösser als 0 sein."; }
   if (!id) return;
   if (aufAbrechnung(state.enriched.einsaetze.find((e) => e.id === id))) return GESPERRT("Dieser Einsatz");
   const alt = roh("einsaetze", id); if (!alt) return;
+  bleibImProjekt(fd, fo, Number(alt[FN.projekt_r]));
   t.list = L.einsaetze; t.id = id; t.alt = alt; t.leerbar = ["Ort", "Bemerkungen", "BetragFinal"];
   // Das Formular führt die Dauer in Tagen als festen Wert 1. Ein mehrtägiger Einsatz behält seine Dauer.
   if (kat === "Einsatz (Tag)" && alt.Kategorie === kat && Number(alt.DauerTage) > 1) fd.set("dauerTage", String(alt.DauerTage));
   // Co-Referent im Formular entfernt: Person, Betrag und Zusage gehen mit
-  if (Number(alt[FN.coPerson_r]) && !h.num(fd.get("coPersonLookupId"))) { t.lookPlus = { [FN.coPerson_w]: 0 }; t.plus = { CoBetragBerechnet: null, CoBetragFinal: null }; if (X.feat.zusagen) t.plus.ZusageCoLeadTM = false; }
+  if (Number(alt[FN.coPerson_r]) && !h.num(fd.get("coPersonLookupId"))) { t.lookPlus = { [FN.coPerson_w]: 0 }; t.nach = { CoBetragBerechnet: null, CoBetragFinal: null }; if (X.feat.zusagen) t.nach.ZusageCoLeadTM = false; }
   else t.leerbar.push("CoBetragFinal");
   // Ein geänderter Ansatz im Projekt gilt für neue Einsätze. Ein bestehender behält seinen Betrag, solange Kategorie, Menge und Projekt gleich bleiben.
   const menge = { "Einsatz (Tag)": ["DauerTage", "dauerTage"], "Stunde": ["DauerStunden", "dauerStunden"], "Stück": ["AnzahlStueck", "anzahlStueck"] }[kat];
   const gleich = alt.Kategorie === kat && Number(alt[FN.projekt_r]) === Number(fd.get("projektLookupId")) && (!menge || Number(alt[menge[0]] || 0) === Number(h.num(fd.get(menge[1])) || 0));
-  if (gleich && voll(alt.BetragBerechnet)) t.weg.push("BetragBerechnet");
-  if (gleich && voll(alt.CoBetragBerechnet) && Number(alt[FN.coPerson_r]) === Number(h.num(fd.get("coPersonLookupId")))) t.weg.push("CoBetragBerechnet"); });
+  if (gleich && Number(alt.BetragBerechnet) > 0) t.weg.push("BetragBerechnet");
+  if (gleich && Number(alt.CoBetragBerechnet) > 0 && Number(alt[FN.coPerson_r]) === Number(h.num(fd.get("coPersonLookupId")))) t.weg.push("CoBetragBerechnet"); });
 
-klammer("saveKonzeption", (fd, t) => { const id = bearbeitet(fd), std = h.num(fd.get("aufwandStunden"));
+klammer("saveKonzeption", "konzeption-form", (fd, t, fo) => { const id = bearbeitet(fd), std = h.num(fd.get("aufwandStunden"));
   if (std !== null && std < 0) return "Der Aufwand in Stunden muss grösser als 0 sein.";
   if (!id) return;
   if (aufAbrechnung(state.enriched.konzeption.find((k) => k.id === id))) return GESPERRT("Dieser Aufwand");
   const alt = roh("konzeption", id); if (!alt) return;
+  bleibImProjekt(fd, fo, Number(alt[FN.konz_projekt_r]));
   t.list = L.konzeption; t.id = id; t.alt = alt; t.leerbar = ["Bemerkungen", "BetragFinal"];
-  if (alt.Kategorie === fd.get("kategorie") && Number(alt[FN.konz_projekt_r]) === Number(fd.get("projektLookupId")) && Number(alt.AufwandStunden || 0) === Number(std || 0) && voll(alt.BetragBerechnet)) t.weg.push("BetragBerechnet"); });
+  if (alt.Kategorie === fd.get("kategorie") && Number(alt[FN.konz_projekt_r]) === Number(fd.get("projektLookupId")) && Number(alt.AufwandStunden || 0) === Number(std || 0) && Number(alt.BetragBerechnet) > 0) t.weg.push("BetragBerechnet"); });
 
 const P_ZAHL = ["kmZumKunden", "ansatzEinsatz", "ansatzHalbtag", "ansatzCoEinsatz", "ansatzCoHalbtag", "ansatzStunde", "ansatzStueck", "ansatzPauschale", "ansatzKonzeption", "ansatzAdmin", "ansatzKmSpesen", "konzeptionsrahmenTage"];
-klammer("saveProjekt", (fd, t) => { const id = bearbeitet(fd);
+klammer("saveProjekt", "projekt-form", (fd, t) => { const id = bearbeitet(fd);
   if (P_ZAHL.some((k) => { const v = h.num(fd.get(k)); return v !== null && v < 0; })) return "Ansätze, Kilometer und Rahmen dürfen nicht negativ sein.";
   if (!id) return; const alt = roh("projekte", id); if (!alt) return;
   // Nur Felder, die das Formular wirklich zeigt, gelten als geleert
@@ -97,15 +111,24 @@ if (ctrl.openKonzeptionForm) null0("openKonzeptionForm", "konzeption-form", "kon
 // ── Einsatzformular ────────────────────────────────────────────────────
 const huelle = (obj, name, fn) => { const f0 = obj[name].bind(obj); obj[name] = function (...a) { return fn(f0, ...a); }; };
 // Absage: Die Wegspesen fallen weg (Entscheid des Auftraggebers). Wer trotzdem eine Fahrt verrechnen will, schaltet sie danach wieder ein.
-huelle(ctrl, "efToggleStatus", (f0, btn, wert) => { const r = f0(btn, wert), hid = document.getElementById("status-hid"), weg = document.getElementById("ef-weg-btn");
-  if (hid && /abgesagt/i.test(hid.value) && weg && weg.classList.contains("on")) ctrl.efToggleWeg(); return r; });
+let wegMerk = null;
+huelle(ctrl, "efToggleStatus", (f0, btn, wert) => { const hid = document.getElementById("status-hid"), ab = () => !!hid && /abgesagt/i.test(hid.value), vorher = ab(), r = f0(btn, wert), weg = document.getElementById("ef-weg-btn"), an = () => !!weg && weg.classList.contains("on");
+  // nur beim Schritt von «findet statt» zu «abgesagt». Wird die Absage wieder abgewählt, kommen die Wegspesen zurück.
+  if (!vorher && ab() && an()) { wegMerk = (document.getElementById("ef-km-inp") || {}).value || ""; ctrl.efToggleWeg(); }
+  else if (vorher && !ab() && wegMerk !== null && !an()) { ctrl.efToggleWeg(); const km = document.getElementById("ef-km-inp"); if (km && wegMerk) { km.value = wegMerk; ctrl.efCalcKm(wegMerk); } wegMerk = null; }
+  return r; });
 // Projekt erst im Formular gewählt: Die Kilometer des Projekts stehen im Feld, der Betrag dazu wird jetzt auch gerechnet
 huelle(ctrl, "onProjChange", (f0, sel) => { const r = f0(sel), km = document.getElementById("ef-km-inp"); if (km && km.value) ctrl.efCalcKm(km.value); return r; });
 // Kategorien: «Halbtag» nur mit eigenem Ansatz, und auch dann, wenn es keinen Tagesansatz gibt. Eine schon gespeicherte Kategorie bleibt wählbar.
 let katBleibt = null;
 huelle(h, "kategorien", (f0, p) => { if (!p) return f0(p); const k = f0(p).filter((x) => x !== "Einsatz (Halbtag)");
   if (p.ansatzHalbtag) k.splice(k[0] === "Einsatz (Tag)" ? 1 : 0, 0, "Einsatz (Halbtag)"); if (katBleibt && !k.includes(katBleibt)) k.push(katBleibt); return k; });
-huelle(ctrl, "openEinsatzForm", (f0, ...a) => { const alt = a[0] ? state.enriched.einsaetze.find((e) => e.id === Number(a[0])) : null; katBleibt = alt ? alt.kategorie : null; try { return f0(...a); } finally { katBleibt = null; } });
+huelle(ctrl, "openEinsatzForm", (f0, ...a) => { const alt = a[0] ? state.enriched.einsaetze.find((e) => e.id === Number(a[0])) : null; katBleibt = alt ? alt.kategorie : null; wegMerk = null;
+  try { const r = f0(...a); gespeichertZeigen("einsaetze", a[0], "ef-bval-lead"); return r; } finally { katBleibt = null; } });
+// Ein bestehender Eintrag behält seinen Betrag, auch wenn der Ansatz im Projekt seither geändert wurde. Das Formular zeigt darum den gespeicherten Betrag.
+const gespeichertZeigen = (k, id, elId) => { try { const alt = id ? roh(k, id) : null, el = document.getElementById(elId), b = alt && Number(alt.BetragBerechnet);
+    if (el && b > 0 && !el.textContent.includes(h.chf(b))) { el.textContent = "CHF " + h.chf(b) + " (bei der Erfassung berechnet)"; el.classList.remove("warn"); } } catch (e) { console.error("[TMX]", e); } };
+if (ctrl.openKonzeptionForm) huelle(ctrl, "openKonzeptionForm", (f0, ...a) => { const r = f0(...a); gespeichertZeigen("konzeption", a[0], "kf-bval"); return r; });
 // Personensuche: Wird das Feld mit einem halben Namen verlassen, steht wieder die gewählte Person darin. Sichtbarer Name und gespeicherte Person gehören zusammen.
 huelle(h, "taClose", (f0, inp) => { const r = f0(inp); try { const w = inp.closest(".tm-typeahead"), id = w.querySelector(".tm-ta-val").value, it = id && [...w.querySelectorAll(".tm-typeahead-item")].find((x) => x.dataset.id === String(id));
     const name = it && (it.dataset.name || it.dataset.label || it.textContent.trim()); if (name && inp.value !== name) inp.value = name; } catch (e) { console.error("[TMX]", e); }
@@ -143,6 +166,9 @@ else { let lib; try { Object.defineProperty(window, "jspdf", { configurable: tru
 // ── Abrechnung erstellen ───────────────────────────────────────────────
 // Erfolg und PDF gibt es erst, wenn jede Position auf die Abrechnung zeigt. Scheitert etwas, wird alles zurückgenommen.
 let abrLaeuft = false;
+// Was nicht mehr abrechenbar oder nicht mehr vorhanden ist, fällt aus der Auswahl: Sonst bliebe eine unsichtbare Position gewählt und jeder Versuch scheiterte wieder.
+const kuerzen = () => { const sel = state.ui.aeSelected; if (!sel) return;
+  [["einsaetze", state.enriched.einsaetze], ["konzeption", state.enriched.konzeption]].forEach(([k, liste]) => { [...sel[k]].forEach((id) => { const x = liste.find((y) => y.id === id); if (!x || x.abrechnung === "abgerechnet" || x.abrechnungLookupId) sel[k].delete(id); }); }); };
 const posVon = (eIds, kIds) => state.enriched.einsaetze.filter((e) => eIds.includes(e.id)).map((e) => ({ list: L.einsaetze, id: e.id, w: FN.abrechnung_w, r: FN.abrechnung_r, alt: e.abrechnung || "offen" }))
   .concat(state.enriched.konzeption.filter((k) => kIds.includes(k.id)).map((k) => ({ list: L.konzeption, id: k.id, w: FN.konz_abrechnung_w, r: FN.konz_abrechnung_r, alt: k.abrechnung || "offen" })));
 ctrl.aeAbrechnen = async function (projektId) {
@@ -162,7 +188,7 @@ ctrl.aeAbrechnen = async function (projektId) {
     try {
       // Hat inzwischen jemand anderes eine dieser Positionen abgerechnet?
       const frisch = await Promise.all(pos.map((q) => X.api.item(q.list, q.id)));
-      if (frisch.some((f, i) => f.Abrechnung === "abgerechnet" || Number(f[pos[i].r]))) { await A.loadAll(); ctrl.render();
+      if (frisch.some((f, i) => f.Abrechnung === "abgerechnet" || Number(f[pos[i].r]))) { await A.loadAll(); kuerzen(); ctrl.render();
         return ui.setMsg("Mindestens eine gewählte Position wurde inzwischen abgerechnet. Die Ansicht ist jetzt aktuell, bitte die Auswahl prüfen.", "error"); }
       const cr = await A.post(L.abrechnungen, p.title + " · " + new Date(datum).toLocaleDateString("de-CH", { month: "long", year: "numeric" }));
       abrId = Number(cr && (cr.id || (cr.fields && cr.fields.id))); if (!abrId) throw new Error("Abrechnung konnte nicht angelegt werden.");
@@ -172,17 +198,20 @@ ctrl.aeAbrechnen = async function (projektId) {
       const aus = res.find((r) => r.status === "rejected"); if (aus) throw aus.reason;
     } catch (e) {
       // Noch nichts angelegt (zum Beispiel gesperrt oder keine Verbindung): Es gibt nichts zurückzunehmen
-      if (!abrId) return ui.setMsg("Die Abrechnung wurde nicht erstellt: " + text(e) + " Es wurde nichts verändert.", "error");
+      if (!abrId) { try { await A.loadAll(); kuerzen(); ctrl.render(); } catch (e2) { /* die Meldung unten zählt */ }
+        return ui.setMsg("Die Abrechnung wurde nicht erstellt: " + text(e) + " Es wurde nichts verändert. Die Ansicht ist jetzt aktuell, bitte die Auswahl prüfen.", "error"); }
       // Zurücknehmen: Positionen wie vorher, der angelegte Kopf weg
       // nur, was wirklich schon geschrieben wurde
       const rb = await Promise.allSettled(pos.filter((q) => q.stufe).map(async (q) => { if (q.stufe === 2) await X.api.patch(q.list, q.id, { Abrechnung: q.alt }); await look0(q.list, q.id, { [q.w]: 0 }); }));
       let sauber = rb.every((r) => r.status === "fulfilled"); if (sauber && abrId) sauber = await A.deleteItem(L.abrechnungen, abrId).then(() => true, () => false);
-      try { await A.loadAll(); ctrl.render(); } catch (e2) { /* die Meldung unten zählt */ }
+      try { await A.loadAll(); kuerzen(); ctrl.render(); } catch (e2) { /* die Meldung unten zählt */ }
       return ui.setMsg(sauber ? "Die Abrechnung wurde nicht erstellt: " + text(e) + " Es wurde nichts verändert. Bitte nochmals versuchen."
         : "Die Abrechnung ist unvollständig: " + text(e) + " Bitte unter «Abrechnung › Erstellt» löschen und neu erstellen.", "error"); }
     ui.setMsg("Abrechnung erstellt — " + eIds.length + " Einsätze, " + kIds.length + " Konzeptionsaufwände.", "success");
     await A.loadAll();
-    try { await ctrl.generateAbrechnungPDF(projektId, eIds, kIds, zusatz, zusatzBem, datum); }
+    // Die Abrechnung ist gespeichert. Das PDF darf die Seite nicht sperren, wenn seine Bibliothek nicht lädt.
+    abrLaeuft = false; document.body.classList.remove("tmx-busy");
+    try { await Promise.race([ctrl.generateAbrechnungPDF(projektId, eIds, kIds, zusatz, zusatzBem, datum), new Promise((_, nein) => setTimeout(() => nein(new Error("Die PDF-Bibliothek hat nicht geantwortet. Das PDF lässt sich unter «Abrechnung › Erstellt» nochmals laden.")), 20000))]); }
     catch (e) { window.debug.err("generateAbrechnungPDF", e); ui.setMsg("Abrechnung gespeichert — PDF fehlgeschlagen: " + text(e), "warning"); }
     ctrl.navigate("projekt-detail"); ctrl.openProjekt(projektId);
   } catch (e) { console.error("[TMX] Abrechnen", e); ui.setMsg("Fehler: " + text(e), "error"); }

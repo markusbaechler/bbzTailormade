@@ -1315,6 +1315,48 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
         gleich("S35 (31) PDF: «&» im Projektnamen steht als «&», nicht als «&amp;»", await p.evaluate(() => { const d = new window.jspdf.jsPDF(); d.text("Test &amp; Kunden &lt;A&gt;", 10, 10); const o = d.output(); return [o.includes("Test & Kunden <A>"), o.includes("&amp;"), !!window.jspdf.jsPDF.API]; }), [true, false, true]); }
       else console.log("  (PDF-Text nicht geprüft: Bibliothek fehlt. Einmal «npm install» im Ordner tests/ ausführen.)"); }
 
+    // Befunde der Gegenprüfung zu diesem Modul
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "abgerechnet"; }, eNeu);
+    await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei();
+    const nA2 = await anzahl(p, "AbrechnungenTM"), gewaehlt = await p.evaluate((id) => state.ui.aeSelected.einsaetze.has(id), eNeu);
+    await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei();
+    gleich("S36 nach «inzwischen abgerechnet» fällt die Position aus der Auswahl, der zweite Klick rechnet den Rest ab", [gewaehlt, await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => document.body.classList.contains("tmx-busy"))], [false, nA2 + 1, false]);
+    await p.evaluate((i) => ctrl.deleteAbrechnung(Number(TM_DEMO.db.AbrechnungenTM[TM_DEMO.db.AbrechnungenTM.length - 1].id)), 0); await p.waitForTimeout(300); await frei();
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "offen"; return ctrl.refresh(); }, eNeu);
+    // PDF-Bibliothek antwortet nicht: Die Seite bleibt bedienbar
+    await p.evaluate(() => { window.__pdf0 = ctrl.generateAbrechnungPDF; ctrl.generateAbrechnungPDF = () => new Promise(() => {}); });
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150); await p.click(".ae-btn-s"); await p.waitForTimeout(1200);
+    gleich("S37 hängt das PDF, ist die Abrechnung trotzdem gespeichert und die Seite nicht gesperrt", [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => document.body.classList.contains("tmx-busy"))], [nA2 + 1, false]);
+    await p.evaluate(() => { ctrl.generateAbrechnungPDF = window.__pdf0; });
+    await p.evaluate(() => ctrl.deleteAbrechnung(Number(TM_DEMO.db.AbrechnungenTM[TM_DEMO.db.AbrechnungenTM.length - 1].id))); await p.waitForTimeout(300); await frei();
+    // gespeicherter Betrag 0 wird neu gerechnet, ein Tippfehler leert nichts
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.BetragBerechnet = 0; return ctrl.refresh(); }, eNeu);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await setze("einsatz-form", { ort: "Null" }); await ab("einsatz-form");
+    gleich("S38 ein gespeicherter Betrag 0 gilt nicht als vereinbart und wird neu gerechnet", (await eF(eNeu)).BetragBerechnet, 3000);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await setze("einsatz-form", { betragFinal: "1999" }); await ab("einsatz-form");
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await p.locator('#einsatz-form [name="betragFinal"]').focus(); await p.keyboard.press("Control+A"); await p.keyboard.type("2100e"); await p.click(".ef-btn-s"); await p.waitForTimeout(600); await frei();
+    gleich("S39 Tippfehler im Betragsfeld («2100e»): Hinweis, der bisherige Betrag bleibt", [/gültige Zahl/.test(await hinweis()), (await eF(eNeu)).BetragFinal], [true, 1999]);
+    await zu();
+    // Absage an und wieder aus: Wegspesen kommen zurück
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.SpesenBerechnet = 7; return ctrl.refresh(); }, eNeu);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); const kmVor = await p.inputValue("#ef-km-inp");
+    await p.evaluate(() => { const b = [...document.querySelectorAll(".ef-st-btn")].find((x) => /Kostenfolge/i.test(x.textContent)); b.click(); b.click(); }); const kmNach = await p.inputValue("#ef-km-inp"); await ab("einsatz-form");
+    gleich("S40 Absage gewählt und wieder abgewählt: Kilometer und Wegspesen sind wieder da", [kmNach === kmVor && kmVor !== "", (await eF(eNeu)).SpesenBerechnet], [true, 7]);
+    // Co entfernen, SharePoint lehnt ab: Der Co-Betrag bleibt beim Co
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.CoPersonLookupIdLookupId = "104"; f.CoBetragBerechnet = 1200; return ctrl.refresh(); }, eNeu);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await setze("einsatz-form", { coPersonLookupId: "" }); await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await ab("einsatz-form"); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S41 Co entfernen, SharePoint lehnt ab: Co-Person und Co-Betrag bleiben zusammen stehen", [(await eF(eNeu)).CoPersonLookupIdLookupId, (await eF(eNeu)).CoBetragBerechnet, await offen()], ["104", 1200, true]);
+    await zu();
+    // Einsatz in einem archivierten Projekt bleibt beim Bearbeiten dort
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = true; return ctrl.refresh(); }, pid);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e1); await setze("einsatz-form", { ort: "Archiv" }); await ab("einsatz-form");
+    gleich("S42 Einsatz in archiviertem Projekt: nur der Ort geändert, das Projekt bleibt", [(await eF(e1)).Ort, (await eF(e1)).ProjektLookupIdLookupId], ["Archiv", String(pid)]);
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = false; return ctrl.refresh(); }, pid);
+    // Auswahllisten laden scheitert: keine falsche Meldung «alter Stand»
+    const m429 = await p.evaluate(async () => { const g0 = tmApi.loadChoices; tmApi.loadChoices = async () => { window.debug.err("loadChoices", new Error("HTTP 429")); }; await TMX.run(async () => {}, "Gespeichert."); tmApi.loadChoices = g0; return document.getElementById("global-message").textContent; });
+    ok("S43 scheitert nur das Laden der Auswahllisten, heisst es nicht «alter Stand»", !/nicht neu geladen/.test(m429), m429);
+
     // (14) Projekt löschen: die Marke in den Notizen geht mit
     const nid = await p.evaluate((i) => { const h0 = TM_DEMO.db.CRMHistory[0]; h0.fields.TMProjektIds = ";41;" + i + ";"; return ctrl.refresh().then(() => Number(h0.id)); }, pid);
     await p.evaluate((i) => ctrl._deleteProjektConfirmed(i), pid); await p.waitForTimeout(600); await frei();

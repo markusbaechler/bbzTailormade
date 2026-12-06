@@ -208,7 +208,7 @@ ctrl.refresh = async function () {
 };
 // Scheitert das Neuladen nach dem Speichern, zeigt die Seite den alten Stand. Dann steht das da, und keine Erfolgsmeldung.
 const laden0 = A.loadAll.bind(A);
-A.loadAll = async function () { const vor = window.debug && window.debug.lastError; await laden0(); const le = window.debug && window.debug.lastError; X.ladeAus = le && le !== vor ? (le.message || (le.error && le.error.message) || "Fehler beim Laden") : null; };
+A.loadAll = async function () { const vor = window.debug && window.debug.lastError; await laden0(); const le = window.debug && window.debug.lastError; X.ladeAus = le && le !== vor && le.label === "loadAll" ? (le.message || (le.error && le.error.message) || "Fehler beim Laden") : null; };
 X.reload = async (text) => { X.zusatzAus = null; await ctrl.refresh(); const aus = X.ladeAus || X.zusatzAus;
   if (aus) X.msg("Die Ansicht konnte nicht neu geladen werden (" + aus + "). Sie zeigt den alten Stand. Bitte die Seite neu laden.", "error"); else if (text) X.msg(text); };
 // Speichern mit ehrlicher Rückmeldung: Erfolg erst, wenn SharePoint bestätigt hat

@@ -232,6 +232,8 @@ Eine externe Prüfung (ChatGPT, Stand `fd951ac`) nannte 38 Befunde. Alle wurden 
 | 36 | Kopie eines Einsatzes ohne Lead bekam die angemeldete Person | bleibt ohne Lead |
 | 37 | Notiz mit Projekt, aber ohne Häkchen «Projektbezug» | Ist ein Projekt gewählt, ist das Häkchen gesetzt |
 | – | Zusatzfund: Ein mehrtägiger Einsatz hatte nach dem Bearbeiten 1 Tag und den Betrag für 1 Tag | Dauer und Betrag bleiben |
+| – | Zusatzfund: Ein Einsatz in einem archivierten Projekt wanderte beim Bearbeiten ins erste aktive Projekt | bleibt in seinem Projekt |
+| – | Zusatzfund: Ein Tippfehler in einem Zahlenfeld («2100e») galt als leeres Feld | Hinweis, der bisherige Wert bleibt |
 | 13, 17, 38 | Zusage bei Referentenwechsel, Betrag in «Abzurechnen», Pfade für die Hauptadresse | waren auf diesem Stand schon behoben |
 
 **Entscheide des Auftraggebers vom 6. Dezember 2026**
@@ -246,6 +248,8 @@ Eine externe Prüfung (ChatGPT, Stand `fd951ac`) nannte 38 Befunde. Alle wurden 
 | 18 | «Abgesagt mit Kostenfolge» in «Offen / abzurechnen»? | Ja | Die Kennzahl zählt sie mit. «Total Umsatz» zählt kostenlose Absagen nicht mehr |
 | 22 | Uhrzeiten im Outlook-Export? | Ja | Ein eintägiger Einsatz mit Beginn und Ende steht als Termin mit Uhrzeit (Ortszeit), sonst ganztägig |
 | 26 | Drei oder mehr Referenten? | Selten, mit zwei Erfassungen lösbar | keine Änderung |
+
+Die Korrekturen selbst wurden unabhängig gegengeprüft. Die neun Funde daraus sind behoben, unter anderem: Nach «inzwischen abgerechnet» blieb die Auswahl blockiert; ein hängendes PDF sperrte die Seite; ein gespeicherter Betrag 0 wurde nie mehr neu gerechnet; eine an- und wieder abgewählte Absage liess die Wegspesen weg.
 
 **Aus der externen Prüfung offen**
 
@@ -390,7 +394,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live und den Korrekturen aus der externen Prüfung: 520 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
+Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live und den Korrekturen aus der externen Prüfung: 528 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
 
 Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 
