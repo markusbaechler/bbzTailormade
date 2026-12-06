@@ -191,7 +191,10 @@ ctrl.render = function () {
 };
 X.go = (r) => ctrl.navigate(r);
 X.modal = (html) => ui.renderModal(html);
-X.close = () => { X.form = null; X.step = null; ui.closeModal(); };
+X.close = () => { X.form = null; X.step = null; X.eSicht = null; ui.closeModal(); };
+// «Esc» schliesst Ansichten (Kontakt, Einsatz, Export-Vorschau). Formulare bleiben offen, damit keine Eingabe verloren geht.
+document.addEventListener("keydown", (ev) => { if (ev.key !== "Escape" || document.getElementById("tmx-druck")) return;
+  const m = document.querySelector("#tm-modal-bd .tmx-modal"); if (m && !m.querySelector("#tmx-form-ok")) X.close(); });
 X.sel = (name, id, opts) => '<select class="tmx-in" id="' + name + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(id == null ? "" : id) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
 
 X.init = async () => {

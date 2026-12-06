@@ -31,7 +31,8 @@ let stift = null;
 const textB = (text) => { try { if (!stift) { stift = document.createElement("canvas").getContext("2d"); } stift.font = '600 12.5px Figtree, "Segoe UI", system-ui, sans-serif'; return stift.measureText(text).width * 1.08 + 4; } catch (e) { return text.length * 8; } };
 // Einträge einer Spur auf so wenige Zeilen verteilen, dass sich nichts überdeckt (von/bis in Tagen ab Beginn der Achse)
 const packen = (its) => { const ende = []; its.sort((x, y) => x.von - y.von).forEach((it) => { let z = ende.findIndex((e) => e <= it.von); if (z < 0) z = ende.length; ende[z] = it.bis; it.z = z; }); return Math.max(1, ende.length); };
-const plan = (p) => {
+// opt.breite: feste Breite der Zeitachse (für das Druckblatt); opt.druck: nur die Zeitachse mit Legende, ohne Knöpfe und Hinweise
+const plan = (p, opt) => { opt = opt || {};
   const t = U.today(), mit = X.feat.plan, ss = steps(p.id), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
   const mitD = ss.filter((s) => s.Beginn), ohneD = ss.filter((s) => !s.Beginn), fertig = (s) => !!s.AbgeschlossenAm;
   const ds = es.map((x) => x.d); mitD.forEach((s) => { [s.Beginn, s.Ende, s.AntwortZugesagtAm].forEach((d) => { if (d) ds.push(d); }); }); ds.sort();
@@ -51,15 +52,17 @@ const plan = (p) => {
   while (tagN(start, ende) + 1 < brauch || (ende.getFullYear() - start.getFullYear()) * 12 + ende.getMonth() - start.getMonth() + 1 < MMIN) ende = new Date(ende.getFullYear(), ende.getMonth() + 2, 0);
   for (let m = new Date(start); m <= ende; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) monate.push(m);
   // Breite je Monat: so, dass ein kurzes Projekt die Karte füllt. Die Breite ist fest, damit Verteilung und Darstellung übereinstimmen.
-  const seite = document.querySelector(".pd-main"), lw = window.innerWidth < 900 ? 124 : 150, mw = Math.max(MW, Math.min(MWMAX, Math.floor(((seite ? seite.clientWidth : 0) - PLATZ - lw) / monate.length)));
+  // Auf dem Druckblatt muss die ganze Achse auf eine Seite: dort darf ein Monat schmaler sein als am Bildschirm.
+  const seite = document.querySelector(".pd-main"), lw = opt.breite ? 132 : window.innerWidth < 900 ? 124 : 150, platz = opt.breite ? opt.breite - lw : (seite ? seite.clientWidth : 0) - PLATZ - lw;
+  const mw = Math.max(opt.breite ? 26 : MW, Math.min(MWMAX, Math.floor(platz / monate.length))), eng = mw < 72;
   const total = tagN(start, ende) + 1, pct = (n) => (Math.round(n / total * 10000) / 100) + "%", zeilen = legen(mw * monate.length / total);
-  const tm = t.slice(0, 7), achse = monate.map((m, i) => '<span class="' + (U.iso(m).slice(0, 7) === tm ? "jetzt" : "") + '" style="flex:' + new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate() + ' 1 0px">' + U.monat(m.getMonth()).slice(0, 3) + (i === 0 || m.getMonth() === 0 ? " " + m.getFullYear() : "") + "</span>").join("");
+  const tm = t.slice(0, 7), achse = monate.map((m, i) => '<span class="' + (U.iso(m).slice(0, 7) === tm ? "jetzt" : "") + '" style="flex:' + new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate() + ' 1 0px">' + U.monat(m.getMonth()).slice(0, 3) + (i === 0 || m.getMonth() === 0 ? (eng ? " " + String(m.getFullYear()).slice(2) : " " + m.getFullYear()) : "") + "</span>").join("");
   const netz = monate.slice(1).map((m) => '<i style="left:' + pct(tagN(start, m)) + '"></i>').join("") + (nah ? '<i class="heute" style="left:' + pct(pos(t) + 0.5) + '"></i>' : "");
   const schritt = (it) => { const s = it.s, tip = [s.Title, s.Art, zeitS(s), s.VerantwortlichId ? U.name(s.VerantwortlichId) : "", fertig(s) ? "erledigt" : "offen", s.WartetAufText ? "Wartet auf: " + s.WartetAufText : "", s.AntwortZugesagtAm ? "Antwort zugesagt bis " + U.dm(s.AntwortZugesagtAm) : ""].filter(Boolean).join(" · ");
     return '<button class="tmx-g-s' + (it.g ? " gate" : "") + (fertig(s) ? " done" : "") + '" style="left:' + pct(it.v + (it.g ? 0.5 : 0)) + ";top:" + (RAND + it.z * ZH) + 'px" onclick="TMX.stepOpen(' + s.id + ')" title="' + esc(tip) + '">' +
       (it.g ? '<i class="raute"></i>' : '<i class="bar" style="width:' + (Math.round(it.n / total * 10000) / 100) + 'cqw"></i>') + "<span>" + esc(it.text) + "</span></button>"; };
   const einsatz = (it) => { const x = it.x, past = x.d < t, wer = [x.lead, x.co].filter(Boolean).map(U.name).join(" und "), tip = [U.wt(x.d) + ", " + U.dmy(x.d), x.e.title, U.umfang(x.e), wer || "Referent offen", x.e.ort, past ? "durchgeführt" : "geplant"].filter(Boolean).join(" · ");
-    return '<button class="tmx-g-e' + (!x.lead ? " open" : past ? " done" : "") + '" style="left:' + pct(it.v + 0.5) + ";top:" + (RAND + it.z * ZH) + 'px" onclick="TMX.calJump(' + x.id + ",'" + x.d + '\')" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + U.pd(x.d).getDate() + "</button>"; };
+    return '<button class="tmx-g-e' + (!x.lead ? " open" : past ? " done" : "") + '" style="left:' + pct(it.v + 0.5) + ";top:" + (RAND + it.z * ZH) + 'px" data-d="' + x.d + '" onclick="TMX.einsatzShow(' + x.id + ')" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + U.pd(x.d).getDate() + "</button>"; };
   const anz = (z) => z.spur === "Präsenz" ? z.pr.length + (z.pr.length === 1 ? " Einsatz" : " Einsätze") : z.its.length + (z.its.length === 1 ? " Schritt" : " Schritte");
   const bahn = zeilen.map((z) => '<div class="tmx-g-row" data-spur="' + esc(z.spur) + '"><div class="tmx-g-l"><b>' + esc(z.spur) + "</b><small>" + anz(z) + '</small></div><div class="tmx-g-t" style="height:' + (2 * RAND + z.n * ZH - 4) + 'px">' + z.its.map(schritt).join("") + z.pr.map(einsatz).join("") + "</div></div>").join("");
   // Kurzfassung in Worten: wie viele Einsätze, von wann bis wann, was noch fehlt
@@ -68,17 +71,39 @@ const plan = (p) => {
   const warten = ss.filter(wartet).map((s) => { const spaet = s.AntwortZugesagtAm && s.AntwortZugesagtAm < t;
     return '<button class="tmx-g-w' + (spaet ? " spaet" : "") + '" onclick="TMX.stepOpen(' + s.id + ')"><b>' + esc(s.Title) + "</b><span>" + esc([s.WartetAufText ? "wartet auf: " + s.WartetAufText : "", s.AntwortZugesagtAm ? "Antwort zugesagt bis " + U.dm(s.AntwortZugesagtAm) + (spaet ? " (überfällig)" : "") : ""].filter(Boolean).join(" · ")) + "</span></button>"; }).join("");
   const sym = (cls, text) => "<span>" + cls + text + "</span>";
-  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pp"><div class="tmx-box-h"><b>Projektplan</b>' + (mit ? '<div class="tmx-btns"><button class="tmx-btn blue" onclick="TMX.muster(' + p.id + ')">Muster übernehmen</button><button class="tmx-btn blue" onclick="TMX.stepOpen(null,' + p.id + ')">+ Schritt</button></div>' : "") + "</div>" +
+  const achseHtml = !zeilen.length ? "" : '<div class="tmx-gantt" tabindex="0" role="group" aria-label="Zeitachse des Projekts, seitlich verschiebbar" style="--lw:' + lw + 'px"><div class="tmx-g-in" style="width:' + (lw + mw * monate.length) + 'px"><div class="tmx-g-row kopf"><div class="tmx-g-l"><small>' + monate.length + ' Monate</small></div><div class="tmx-g-ax">' + achse + "</div></div>" +
+        '<div class="tmx-g-bahnen"><div class="tmx-g-netz">' + netz + "</div>" + bahn + "</div></div></div>" +
+        '<div class="tmx-legend">' + (mit ? sym('<i class="l-bar"></i>', "Arbeitspaket") + sym('<i class="l-raute"></i>', "Gate") : "") + sym('<i class="l-e">8</i>', "Einsatz geplant (Zahl = Tag im Monat)") + sym('<i class="l-e done">8</i>', "durchgeführt") + sym('<i class="l-e open">8</i>', "Referent offen") + (nah ? sym('<i class="l-heute"></i>', "heute") : "") + "</div>";
+  if (opt.druck) return { kopf, achse: achseHtml, es, ss, mitD, ohneD, fertig, zeitS, wartet };
+  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pp"><div class="tmx-box-h"><b>Projektplan</b><div class="tmx-btns">' + (es.length || ss.length ? X.ausKnopf("tmx-plan-aus", "TMX.planAus(this," + p.id + ")") : "") +
+    (mit ? '<button class="tmx-btn blue" onclick="TMX.muster(' + p.id + ')">Muster übernehmen</button><button class="tmx-btn blue" onclick="TMX.stepOpen(null,' + p.id + ')">+ Schritt</button>' : "") +
+    '<button class="tmx-btn blue" id="tmx-plan-neu" onclick="ctrl.openEinsatzForm(null,' + p.id + ')">+ Einsatz</button></div></div>' +
     (!mit ? fehlt("Der Plan zeigt zurzeit die Einsätze dieses Projekts. Eigene Schritte wie Auftragsklärung, Konzeption oder Transfer lassen sich erfassen, sobald die Liste «" + L.plan + "» in SharePoint angelegt ist.")
       : ss.length ? "" : '<div class="tmx-hint" style="padding:0 0 10px">Dieses Projekt hat noch keinen Plan und ist trotzdem voll nutzbar. «Muster übernehmen» legt die üblichen Schritte an. Einsätze erscheinen von selbst unter «Präsenz».</div>') +
     (kopf ? '<div class="tmx-g-kurz">' + kopf + "</div>" : "") +
-    (!zeilen.length ? (es.length || ss.length ? "" : '<div class="tmx-hint" style="padding:0">Noch kein Einsatz geplant.</div>')
-      : '<div class="tmx-gantt" tabindex="0" role="group" aria-label="Zeitachse des Projekts, seitlich verschiebbar" style="--lw:' + lw + 'px"><div class="tmx-g-in" style="width:' + (lw + mw * monate.length) + 'px"><div class="tmx-g-row kopf"><div class="tmx-g-l"><small>' + monate.length + ' Monate</small></div><div class="tmx-g-ax">' + achse + "</div></div>" +
-        '<div class="tmx-g-bahnen"><div class="tmx-g-netz">' + netz + "</div>" + bahn + "</div></div></div>" +
-        '<div class="tmx-legend">' + (mit ? sym('<i class="l-bar"></i>', "Arbeitspaket") + sym('<i class="l-raute"></i>', "Gate") : "") + sym('<i class="l-e">8</i>', "Einsatz geplant (Zahl = Tag im Monat)") + sym('<i class="l-e done">8</i>', "durchgeführt") + sym('<i class="l-e open">8</i>', "Referent offen") + (nah ? sym('<i class="l-heute"></i>', "heute") : "") + "</div>") +
+    (!zeilen.length ? (es.length || ss.length ? "" : '<div class="tmx-hint" style="padding:0">Noch kein Einsatz geplant.</div>') : achseHtml + '<div class="tmx-hint tmx-g-tipp" style="padding:8px 0 0">Ein Klick auf einen Einsatz oder Schritt öffnet seine Einzelheiten. Dort lässt er sich ändern.</div>') +
     (ohneD.length ? '<div class="tmx-g-ohne"><span>Noch ohne Datum:</span>' + ohneD.map((s) => '<button class="tmx-z ' + (fertig(s) ? "ok" : "blue") + ' tmx-ptag" onclick="TMX.stepOpen(' + s.id + ')" title="' + esc([s.Spur, s.Art, fertig(s) ? "erledigt" : "offen"].filter(Boolean).join(" · ")) + '">' + esc(s.Title) + "</button>").join("") + "</div>" : "") +
     (warten ? '<div class="tmx-g-warten"><small>Wartet auf Antwort</small>' + warten + "</div>" : "") + "</div></div>";
 };
+// ── Drucken und Export des Plans ──────────────────────────────────────
+const BLATT = 1040; // nutzbare Breite eines A4-Blatts quer, in Bildschirmpunkten
+const schrittZeile = (d) => (s) => [s.Spur || "Individuell", s.Title, s.Art, s.Beginn ? d.zeitS(s) : "ohne Datum", s.VerantwortlichId ? U.name(s.VerantwortlichId) : "", d.fertig(s) ? "erledigt" + (s.AbgeschlossenAm ? " am " + U.dm(s.AbgeschlossenAm) : "") : "offen",
+  [s.WartetAufText, s.AntwortZugesagtAm ? "Antwort bis " + U.dm(s.AntwortZugesagtAm) : ""].filter(Boolean).join(" · ")];
+const rang = (s) => { const i = SPUREN.indexOf(s.Spur); return i < 0 ? 99 : i; }, wann = (s) => s.Beginn || "9";
+const nachPlan = (ss) => ss.slice().sort((a, b) => rang(a) - rang(b) || (wann(a) < wann(b) ? -1 : wann(a) > wann(b) ? 1 : 0));
+X.planAus = (b, pid) => X.ausMenu(b, [["TMX.planDruck(" + pid + ")", "drucken", "Drucken", "Zeitachse, Einsätze und Schritte auf A4 quer."], ["TMX.planExport(" + pid + ")", "tabelle", "Excel-Liste", "Einsätze und Planschritte dieses Projekts."]]);
+X.planDruck = (pid) => { const p = U.proj(pid); if (!p) return; const d = plan(p, { druck: true, breite: BLATT }), A = X.aus, ss = nachPlan(d.ss);
+  X.druck({ titel: "Projektplan " + p.title, unter: [p.firmaName, "#" + (p.projektNr || p.id), d.kopf].filter(Boolean).join(" · "), quer: true,
+    html: '<div class="tmx-druck-plan">' + (d.achse || '<p class="tmx-druck-leer">Noch kein Einsatz und kein Schritt mit Datum.</p>') + "</div>" +
+      (d.es.length ? '<h2 class="tmx-druck-h">Einsätze</h2>' + X.druckTab(A.eKopfDruck(false), d.es.map((x) => A.eZeileDruck(x, false))) : "") +
+      (ss.length ? '<h2 class="tmx-druck-h">Planschritte</h2>' + X.druckTab(["Spur", "Schritt", "Art", "Zeit", "Verantwortlich", "Stand", "Wartet auf"], ss.map(schrittZeile(d))) : "") });
+};
+X.planExport = (pid) => { const p = U.proj(pid); if (!p) return; const d = plan(p, { druck: true, breite: BLATT }), A = X.aus;
+  X.tabelle("Projektplan " + p.title, [{ name: "Einsätze", kopf: A.eKopf(false), zeilen: d.es.map((x) => A.eZeile(x, false)) },
+    { name: "Planschritte", kopf: ["Spur", "Schritt", "Art", "Beginn", "Ende", "Verantwortlich", "Abgeschlossen am", "Wartet auf", "Antwort zugesagt bis"],
+      zeilen: nachPlan(d.ss).map((s) => [s.Spur || "Individuell", s.Title, s.Art, s.Beginn || "", s.Ende || "", s.VerantwortlichId ? U.name(s.VerantwortlichId) : "", s.AbgeschlossenAm || "", s.WartetAufText || "", s.AntwortZugesagtAm || ""]) }]);
+};
+
 // Nach dem Zeichnen: die Achse so schieben, dass heute sichtbar ist. Wer selbst geschoben hat, bleibt dort.
 X.planZeig = () => { const g = document.querySelector(".tmx-gantt"); if (!g) return; const pid = state.selection.projektId, heute = g.querySelector(".tmx-g-netz .heute"), lw = g.querySelector(".tmx-g-l").offsetWidth;
   if (X.planOrt && X.planOrt.pid === pid) g.scrollLeft = X.planOrt.x;
@@ -140,14 +165,14 @@ X.taskDrop = (id) => { const a = X.d.aufgaben.find((y) => y.id === id); if (!a |
   X.run(() => X.api.patchGeprueft(L.aufgaben, id, { Status: a.Status }, { Status: "verworfen" }), "Aufgabe verworfen."); };
 
 // ── Notizen im Projekt ────────────────────────────────────────────────
-// Zwei Arten: die Bemerkung in den Stammdaten des Projekts und die datierten Notizen. Diese sind Aktivitäten beim Kunden.
+// Zwei Arten: «Notizen zum Projekt» stehen in den Stammdaten des Projekts (Feld Bemerkungen). «Notizen aus CRM» sind die datierten Aktivitäten beim Kunden.
 const notizen = (p) => { const list = notes(p), mit = X.feat.notizProjekte, bem = String(p.bemerkungen || "").trim();
-  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pb"><div class="tmx-box-h"><b>Bemerkung zum Projekt</b><button class="tmx-btn" onclick="ctrl.openProjektForm(' + p.id + ')">Bearbeiten</button></div>' +
-    (bem ? '<p class="tmx-bem">' + esc(bem) + "</p>" : '<div class="tmx-hint" style="padding:0">Noch keine Bemerkung. Sie gehört zu den Stammdaten des Projekts und eignet sich für Dauerhaftes, zum Beispiel Abmachungen mit dem Kunden.</div>') + "</div>" +
-    '<div class="tmx-box" id="tmx-pn"><div class="tmx-box-h"><b>' + (mit ? "Notizen zu diesem Projekt" : "Notizen beim Kunden") + '</b><button class="tmx-btn pri" onclick="TMX.aktOpen({firmaId:' + (p.firmaLookupId || "null") + ",projektId:" + p.id + '})">+ Notiz</button></div>' +
-    (mit ? "" : fehlt("Hier stehen alle Notizen beim Kunden. Einem einzelnen Projekt lassen sie sich zuordnen, sobald das Feld «TMProjektIds» in SharePoint angelegt ist.")) +
-    (list.length ? list.slice(0, 30).map((n) => X.aktHtml(n, mit ? p.id : null)).join("") : '<div class="tmx-hint" style="padding:0">' + (mit ? "Noch keine Notiz zu diesem Projekt." : "Noch keine Notiz bei diesem Kunden.") + "</div>") +
-    '<div class="tmx-hint" style="padding:10px 0 0">Eine Notiz wird als Aktivität beim Kunden gespeichert und steht auch auf der Firmenseite.' + (mit ? " Sie kann mehreren Projekten zugeordnet sein. " : " ") +
+  return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pb"><div class="tmx-box-h"><b>Notizen zum Projekt</b><button class="tmx-btn" onclick="ctrl.openProjektForm(' + p.id + ')">Bearbeiten</button></div>' +
+    (bem ? '<p class="tmx-bem">' + esc(bem) + "</p>" : '<div class="tmx-hint" style="padding:0">Noch keine Notiz. Sie steht in den Stammdaten des Projekts (Feld «Bemerkungen») und eignet sich für Dauerhaftes, zum Beispiel Abmachungen mit dem Kunden.</div>') + "</div>" +
+    '<div class="tmx-box" id="tmx-pn"><div class="tmx-box-h"><b>Notizen aus CRM</b><button class="tmx-btn pri" onclick="TMX.aktOpen({firmaId:' + (p.firmaLookupId || "null") + ",projektId:" + p.id + '})">+ Notiz</button></div>' +
+    (mit ? "" : fehlt("Hier stehen alle Notizen aus dem CRM zu diesem Kunden. Einem einzelnen Projekt lassen sie sich zuordnen, sobald das Feld «TMProjektIds» in SharePoint angelegt ist.")) +
+    (list.length ? list.slice(0, 30).map((n) => X.aktHtml(n, mit ? p.id : null)).join("") : '<div class="tmx-hint" style="padding:0">' + (mit ? "Im CRM ist noch keine Notiz diesem Projekt zugeordnet." : "Im CRM ist noch keine Notiz zu diesem Kunden erfasst.") + "</div>") +
+    '<div class="tmx-hint" style="padding:10px 0 0">«+ Notiz» speichert eine Aktivität im CRM. Sie steht auch auf der Firmenseite.' + (mit ? " Sie kann mehreren Projekten zugeordnet sein. " : " ") +
     (p.firmaLookupId ? '<button class="tmx-btn link" onclick="ctrl.openFirma(' + p.firmaLookupId + ')">Zur Firmenseite</button>' : "") + "</div></div></div>"; };
 
 // ── Richtwert: Kurstage pflegen ───────────────────────────────────────
@@ -168,7 +193,7 @@ const ueberblick = (p) => {
   const ss = steps(p.id), fertig = ss.filter((s) => s.AbgeschlossenAm).length, next = ss.filter((s) => !s.AbgeschlossenAm).sort((x, y) => (x.Beginn || "9") < (y.Beginn || "9") ? -1 : 1)[0], ns = notes(p);
   const box = (titel, cnt, body, text, js) => '<section class="tmx-dcard"><div class="tmx-dcard-h"><b>' + titel + (cnt == null ? "" : ' <span class="cnt">' + cnt + "</span>") + '</b><button class="tmx-dlink" onclick="' + js + '">' + text + ' →</button></div><div class="tmx-dcard-b">' + body + "</div></section>";
   const leer = (text) => '<div class="tmx-hint" style="padding:10px 0 4px">' + text + "</div>";
-  const eHtml = kommend.slice(0, 3).map((x) => '<button class="tmx-drow" onclick="TMX.calJump(' + x.id + ",'" + x.d + '\')"><span class="date">' + U.wt(x.d) + ", " + U.dm(x.d) + '</span><span class="main"><b>' + esc(x.e.title || U.umfang(x.e)) + "</b><small>" + esc([U.umfang(x.e), x.e.ort].filter(Boolean).join(" · ")) + '</small></span><span class="who">' +
+  const eHtml = kommend.slice(0, 3).map((x) => '<button class="tmx-drow" onclick="TMX.einsatzShow(' + x.id + ')"><span class="date">' + U.wt(x.d) + ", " + U.dm(x.d) + '</span><span class="main"><b>' + esc(x.e.title || U.umfang(x.e)) + "</b><small>" + esc([U.umfang(x.e), x.e.ort].filter(Boolean).join(" · ")) + '</small></span><span class="who">' +
     (x.lead ? esc([x.lead, x.co].filter(Boolean).map((id) => U.name(id).split(" ")[0]).join(", ")) : '<span class="tmx-z red">Referent offen</span>') + "</span></button>").join("") || leer("Kein kommender Einsatz geplant.");
   const aHtml = offen.slice(0, 3).map((a) => { const late = a.FaelligAm && a.FaelligAm < t;
     return '<label class="tmx-task"><input type="checkbox" onchange="TMX.taskToggle(' + a.id + ')"><span><b>' + esc(a.Title) + '</b><small class="' + (late ? "late" : "") + '">' + esc([a.ZustaendigId ? U.name(a.ZustaendigId) : "niemand zugeteilt", a.FaelligAm ? (late ? "überfällig seit " : "fällig am ") + U.dm(a.FaelligAm) : "ohne Datum"].join(" · ")) + "</small></span></label>"; }).join("") || leer("Keine offene Aufgabe.");
@@ -180,11 +205,11 @@ const ueberblick = (p) => {
   const durch = es.length - kommend.length;
   const eStand = !es.length ? leer("Noch kein Einsatz geplant.") : '<div class="tmx-prog"><i style="width:' + Math.round(durch / es.length * 100) + '%"></i></div><div class="tmx-hint" style="padding:6px 0 8px">' + durch + " von " + es.length + (es.length === 1 ? " Einsatz" : " Einsätzen") + " durchgeführt</div>" +
     (kommend.length ? '<div class="tmx-nextstep"><small>Nächster Einsatz</small><b>' + U.wt(kommend[0].d) + ", " + U.dmy(kommend[0].d) + (kommend[0].e.title ? " · " + esc(kommend[0].e.title) : "") + "</b></div>" : "");
-  const nHtml = ns.length ? '<div class="tmx-lastnote"><small>' + U.dmy(ns[0].datum) + " · " + esc(ns[0].kontaktId ? U.name(ns[0].kontaktId) : "ohne Kontakt") + (ns[0].typ ? " · " + esc(ns[0].typ) : "") + "</small><p>" + esc(ns[0].text || ns[0].titel) + "</p></div>" : leer(F.notizProjekte ? "Noch keine Notiz zu diesem Projekt." : "Noch keine Notiz bei diesem Kunden.");
+  const nHtml = ns.length ? '<div class="tmx-lastnote"><small>' + U.dmy(ns[0].datum) + " · " + esc(ns[0].kontaktId ? U.name(ns[0].kontaktId) : "ohne Kontakt") + (ns[0].typ ? " · " + esc(ns[0].typ) : "") + "</small><p>" + esc(ns[0].text || ns[0].titel) + "</p></div>" : leer(F.notizProjekte ? "Im CRM ist noch keine Notiz diesem Projekt zugeordnet." : "Im CRM ist noch keine Notiz zu diesem Kunden erfasst.");
   return '<div class="tmx-tab"><div class="tmx-ogrid">' + box("Nächste Einsätze", kommend.length, eHtml, "Alle Einsätze", "TMX.pdReal('einsaetze')") +
     (F.aufgaben ? box("Offene Aufgaben", offen.length, aHtml, "Alle Aufgaben", "TMX.pdSet('planauf')") : box("Offene Aufgaben beim Kunden", ko.length, kHtml, "Alle Aufgaben", "TMX.pdSet('planauf')")) +
     box("Projektplan", null, F.plan ? pHtml : eStand, "Zum Plan", "TMX.pdSet('planauf')") +
-    box(F.notizProjekte ? "Letzte Notiz zum Projekt" : "Letzte Notiz beim Kunden", ns.length, nHtml, "Alle Notizen", "TMX.pdSet('notizen')") +
+    box("Letzte Notiz aus CRM", ns.length, nHtml, "Alle Notizen", "TMX.pdSet('notizen')") +
     (F.richtwert ? kurstage(p) : "") + "</div></div>";
 };
 const TABS = { ueberblick: ueberblick, notizen: notizen, planauf: (p) => '<div class="tmx-tab">' + innen(plan(p)) + innen(aufgaben(p)) + "</div>" };

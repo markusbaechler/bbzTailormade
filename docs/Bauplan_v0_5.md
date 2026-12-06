@@ -1,6 +1,6 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 6. Dezember 2026, ergänzt nach dem dritten Klicktest | ersetzt Bauplan 0.4**
+**Stand 6. Dezember 2026, ergänzt nach dem vierten Klicktest | ersetzt Bauplan 0.4**
 **Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
 
 ## Begriffe
@@ -110,6 +110,31 @@ Die Zahl «Noch nicht abgerechnet» in der Auswertung gilt für den gewählten Z
 
 **Annahme zum Projektplan.** Das genannte Projekt war in der Prüfumgebung nicht einsehbar. Nachgestellt wurde ein Projekt mit 44 Einsätzen über 15 Monate: Der alte Plan zeigte dafür 44 Zeilen und abgeschnittene Monatsnamen. Ob das der gemeinte Mangel ist, zeigt der nächste Klicktest.
 
+### Anpassungen nach dem vierten Klicktest
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| «Zurück» wird übersehen, Navigation intuitiver | Jede Einzelseite (Firma, Projekt, Abrechnung erstellen) hat oben links den Knopf «Zurück» und daneben den Pfad, zum Beispiel Projekte › Beispielbank AG › Führung im Wandel. Jeder Teil des Pfads ist anklickbar. Die alten «Zurück»-Links sind entfernt |
+| Firmenliste: nur Kunden zeigen, Filter A/B/C, Akquisition und VIP weg | Die Liste öffnet mit «Kunden». Ein Umschalter bietet Kunden, Lieferanten, Übrige, Alle. Über der Liste steht, wie viele Firmen ausgeblendet sind, mit «Alle zeigen». Die Filter nach Segment und VIP sind entfernt, sortiert wird über die Spaltenköpfe. Segment und VIP bleiben als Angabe in der Zeile sichtbar |
+| Notizen im Projekt umbenennen | «Notizen zum Projekt» (Feld Bemerkungen des Projekts) und «Notizen aus CRM» (Aktivitäten aus dem CRM). Im Überblick heisst die Karte «Letzte Notiz aus CRM» |
+| Plan: Klick auf einen Einsatz soll nicht in den Kalender führen | Der Klick öffnet die Einzelheiten als Fenster über dem Plan: Uhrzeit, Zusage, Zuteilen, «Bearbeiten». Der Plan bleibt stehen und zeigt die Änderung sofort. «+ Einsatz» steht im Kopf des Plans. «Im Kalender zeigen» ist ein Knopf im Fenster |
+| Kontakt-Ansicht schlecht gestaltet, Adresse fehlt | Neuer Aufbau: Kopf mit Name, Funktion und Firma; Knöpfe für E-Mail und Anruf; die Blöcke «Erreichbar», «Zur Person» und «Adresse». Bezeichnung und Wert stehen nebeneinander |
+| «+ Aktivität» oben rechts auf der Firmenseite ist irreführend | Entfernt. Der Knopf steht bei der Karte «Aktivitäten» |
+| Drucken und Export, vor allem Kalender und Projektplan | «Drucken / Export» im Kalender (Drucken, Excel-Liste, Outlook-Termine) und im Projektplan (Drucken, Excel-Liste). «Drucken» auf den Listen Projekte, Einsätze, Aufwand und erstellte Abrechnungen. Firmenliste mit Drucken und Excel-Liste |
+
+| Begriff | Regel |
+|---|---|
+| **Zurück** | Führt einen Schritt zurück auf die vorher gezeigte Seite; der Knopf nennt sein Ziel. Ein Projekt öffnet im Reiter, in dem es verlassen wurde. Die Zurück-Taste des Browsers geht denselben Weg. Ist ein Formular offen, schliesst sie zuerst das Formular. Ohne Vorgeschichte führt «Zurück» zur übergeordneten Liste |
+| **Kategorie der Firma** | Massgebend ist das Feld `Kategorie` der CRM-Liste. Firmen ohne Kategorie zählen als Kunden, damit keine Firma verschwindet. Fehlt das Feld, entfällt der Umschalter |
+| **Adresse beim Kontakt** | Das CRM führt keine Adresse je Person. Gezeigt wird die Adresse der Firma. Bei der Firma «Privatpersonen» steht der Kommentar des Kontakts als «Adresse und Notizen». Fehlt die Adresse, führt ein Knopf zum Formular der Firma |
+| **Druckansicht** | Gedruckt wird ein eigenes Blatt in A4 quer mit Titel und Datum. Der Kalender druckt den gezeigten Zeitraum mit der gewählten Person, darunter die Liste der Einsätze. Der Projektplan druckt die ganze Zeitachse, darunter Einsätze und Planschritte. Das Blatt zeigt immer die breite Fassung, unabhängig von der Fensterbreite. Ein PDF entsteht über «Als PDF speichern» im Druckdialog |
+| **Excel-Liste** | Eine Zeile je Einsatz, Planschritt oder Firma, das Datum in sortierbarer Form. Mit der Excel-Bibliothek der bestehenden App entsteht eine .xlsx-Datei, ohne sie eine .csv-Datei, die Excel öffnet |
+| **Outlook-Termine** | Derselbe Aufbau und dieselbe Kennung je Einsatz wie im bestehenden Kalender-Export. Abgesagte Einsätze fehlen |
+| **Entwurf** | Die eingebettete Vorschau sperrt Drucken und Herunterladen. Dort bleibt die Druckansicht als Vorschau stehen, und der Export zeigt die Tabelle mit «Tabelle kopieren». Im Pilot entstehen Ausdruck und Datei |
+| **Esc** | Schliesst Ansichten (Kontakt, Einsatz, Export-Vorschau, Druckansicht). Formulare bleiben offen, damit keine Eingabe verloren geht |
+
+**Annahme zur Firmenliste.** «Akquisition» ist in den Daten ein Segment, keine Kategorie. Firmen in Akquisition bleiben deshalb unter «Kunden» sichtbar. Sollen sie ausgeblendet sein, braucht es dafür eine eigene Regel.
+
 ## 3. Umfang und Schalter
 
 | Teil | Braucht in SharePoint | Ohne diese Felder |
@@ -156,7 +181,7 @@ Die Schreibsperre wird erst aufgehoben, wenn der Auftraggeber den Klicktest frei
 | Ort | Inhalt |
 |---|---|
 | `app.js`, `index.html`, `app.css` (Hauptordner) | produktive App, unverändert |
-| `pilot/tm/` | alle neuen Teile: elf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
+| `pilot/tm/` | alle neuen Teile: zwölf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
 | `pilot/index.html`, `pilot/app.js`, `pilot/app.css` | erzeugt aus der produktiven App. Nicht von Hand ändern |
 | `tools/build_pilot.py` | erzeugt den Pilot und den Entwurf |
 | `tests/pruefung.js` | automatische Prüfungen |
@@ -171,7 +196,7 @@ Der Pilot ist eine Kopie der produktiven App mit sechs einzeiligen Anpassungen. 
 | 3 | Pflichtprüfung «Lead» abschaltbar | Einsatz ohne Referent |
 | 4 | Abrechnung nimmt nur Einsätze mit Lead auf | kein Betrag ohne Person |
 | 5 | Link «alle Aktivitäten» öffnet die Firmenseite | kein Absprung in die CRM-App |
-| 6 | Datenzugriff, Einstellungen und Feldnamen für die neuen Teile erreichbar | neue Teile nutzen denselben Zugang |
+| 6 | Datenzugriff, Einstellungen, Feldnamen und der Baustein für Outlook-Termine für die neuen Teile erreichbar | neue Teile nutzen denselben Zugang und denselben Kalender-Export |
 
 ## 6. Neue Felder
 
@@ -200,6 +225,7 @@ Die Art «Durchführung» im Plan wird nicht gespeichert. Präsenztermine kommen
 | Formulare für Firma, Kontakt, Aktivität, Aufgabe | Wie in der CRM-App gilt: Wer zuletzt speichert, dessen Stand bleibt |
 | Doppelte Einträge | Der Knopf «Speichern» ist während des Speicherns gesperrt. Eine Absicherung in SharePoint (`TMRequestId`) gibt es nicht |
 | Rechte | Es gelten die Rechte von SharePoint |
+| Drucken und Export | Beide lesen nur. Sie ändern nichts in SharePoint und sind auch mit Schreibsperre nutzbar |
 | Abrechnung, PDF, Excel-Export, Kalender-Export | Programmteile unverändert. Zwei Änderungen: Einsätze ohne Lead werden nicht abgerechnet. Wer von «Abzurechnen» kommt, findet das Bereite angekreuzt und kehrt mit «Zurück» dorthin zurück |
 
 ## 8. Prüfungen
@@ -213,10 +239,13 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
 | G | Filterleiste auf Einsätze, Aufwand, Firmen und erstellten Abrechnungen (Auswahl, Jahr, Suche, Löschen, Einzelheiten, Telefon). Raster: linker und rechter Rand jeder Seite. Projektplan: eine Zeile je Spur, Lage auf der Achse, nichts überdeckt sich, auch bei 44 Einsätzen und breiten Beschriftungen |
+| H | Weg zurück: Knopf, Pfad, Zurück-Taste des Browsers, offenes Formular. Kontakt-Ansicht mit Adresse, auch ohne Adresse und bei «Privatpersonen». Einsatz im Plan: zuteilen, Zusage, Uhrzeit, Bearbeiten, Schreibsperre. Drucken: Kalender in vier Ansichten, Projektplan, Listen, auch im schmalen Fenster. Export: Dateien werden erzeugt und gelesen (CSV, .ics), Aufruf der Excel-Bibliothek, Verhalten im Entwurf mit «Tabelle kopieren» |
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem dritten Klicktest: 274 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
+Stand 6. Dezember 2026, nach dem vierten Klicktest: 351 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
+
+Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 
 **Nicht geprüft**
 
@@ -226,13 +255,17 @@ Stand 6. Dezember 2026, nach dem dritten Klicktest: 274 Prüfungen bestanden, au
 | Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
 | Erzeugen des Abrechnungs-PDF | Die dafür nötige Bibliothek war in der Prüfumgebung nicht erreichbar |
 | Andere Browser als Chromium | nicht ausgeführt |
+| Ausdruck auf Papier und Druckdialog eines echten Browsers | Geprüft ist das von Chromium erzeugte PDF |
+| Excel-Datei mit der Bibliothek der App (Fassung 0.20.3) | Die Quelle war in der Prüfumgebung nicht erreichbar. Geprüft ist mit Fassung 0.18.5 derselben Bibliothek |
+| Einlesen der .ics-Datei in Outlook | nicht ausgeführt. Geprüft ist der Inhalt der Datei |
+| Zurück-Taste des Browsers im Entwurf (eingebettete Vorschau) | dort nicht prüfbar. Der Knopf «Zurück» der App arbeitet unabhängig davon |
 | Projektplan mit den echten Daten eines grossen Projekts | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit nachgestellten 44 Einsätzen |
 
 ## 9. Nächste Schritte
 
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Vierter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
+| 1 | Fünfter Klicktest im Pilot (lesen, drucken, exportieren) und im Entwurf (speichern) | Auftraggeber |
 | 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
 | 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
 | 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |

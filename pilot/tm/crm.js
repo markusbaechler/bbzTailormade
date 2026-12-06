@@ -151,7 +151,7 @@ X.aktOpen = (o) => { o = o || {};
   const hat = (k) => X.hat("history", k), f = fid ? firma(fid) : null;
   // Aus einem Projekt heraus heisst die Aktivität «Notiz zum Projekt». Gespeichert wird sie gleich.
   const zp = !n && o.projektId ? U.proj(o.projektId) : null;
-  X.modal(rahmen(n ? "Aktivität bearbeiten" : zp ? "Notiz zum Projekt erfassen" : "Aktivität erfassen", zp ? zp.title + (f ? " · " + f.title : "") : f ? f.title : "Gespräch, Telefonat, Besuch oder Notiz",
+  X.modal(rahmen(n ? "Aktivität bearbeiten" : zp ? "Notiz im CRM erfassen" : "Aktivität erfassen", zp ? zp.title + (f ? " · " + f.title : "") : f ? f.title : "Gespräch, Telefonat, Besuch oder Notiz",
     lab("Notiz", '<textarea class="tmx-in" id="tmx-ak-text" rows="6" placeholder="Was wurde besprochen?" style="font-size:14px;line-height:1.5;resize:vertical">' + esc(n ? n.text : (e.text || "")) + "</textarea>") +
     kundeUndKontakt(st, !!n) +
     '<div class="tmx-f2">' + lab("Datum *", inp("tmx-ak-datum", n ? n.datum : (e.datum || U.today()), "date")) + (hat("Kontaktart") ? lab("Kontaktart", wahl("tmx-ak-art", "history", "Kontaktart", n ? n.typ : (e.art || ""))) : "") +
@@ -228,20 +228,31 @@ X.aufgToggle = (id) => { const t = state.data.tasks.find((y) => y.id === id); if
 X.fd = { id: null };
 // Ansehen: alle Angaben eines Kontakts, seine offenen Aufgaben und die letzten Aktivitäten. Geändert wird im Formular.
 X.kontaktShow = (id) => { const c = state.data.contacts.find((y) => y.id === Number(id)); if (!c) return;
-  const rk = raw("contacts", c.id) || {}, f = firma(c.firmaLookupId), t0 = U.today();
-  const zeile = (k, v) => v ? '<div class="tmx-row"><span>' + k + "</span><span>" + v + "</span></div>" : "";
-  const mail = (m) => m ? '<a href="mailto:' + esc(m) + '">' + esc(m) + "</a>" : "", tel = (n) => n ? '<a href="tel:' + esc(String(n).replace(/\s/g, "")) + '">' + esc(n) + "</a>" : "";
+  const rk = raw("contacts", c.id) || {}, f = firma(c.firmaLookupId), t0 = U.today(), privat = !!f && f.title.trim().toLowerCase() === "privatpersonen";
+  const mail = (m) => m ? '<a href="mailto:' + esc(m) + '">' + esc(m) + "</a>" : "", nr = (n) => String(n).replace(/[^\d+]/g, ""), tel = (n) => n ? '<a href="tel:' + esc(nr(n)) + '">' + esc(n) + "</a>" : "";
+  const zeile = (k, v) => v ? "<dt>" + k + "</dt><dd>" + v + "</dd>" : "";
+  const block = (titel, html, leer) => '<section class="tmx-kblock"><h4>' + titel + "</h4>" + (html ? "<dl>" + html + "</dl>" : '<p class="tmx-hint" style="padding:0">' + leer + "</p>") + "</section>";
   const offene = state.data.tasks.filter((t) => t.kontaktId === c.id && istOffen(t.status)).sort((a, b) => (U.dat(a.deadline) || "9") < (U.dat(b.deadline) || "9") ? -1 : 1);
   const akt = X.d.notizen.filter((n) => n.kontaktId === c.id).sort((a, b) => (a.datum < b.datum ? 1 : -1));
   const teil = (titel, n, html) => '<div class="tmx-ksec"><h4>' + titel + ' <span class="cnt">' + n + "</span></h4>" + html + "</div>";
   const aHtml = offene.map((t) => { const d = U.dat(t.deadline), spaet = d && d < t0;
     return '<button class="tmx-kzeile" onclick="TMX.aufgOpen({id:' + t.id + '})"><b>' + esc(t.title) + '</b><small class="' + (spaet ? "late" : "") + '">' + (d ? (spaet ? "überfällig seit " : "fällig am ") + U.dm(d) : "ohne Termin") + "</small></button>"; }).join("");
+  // Schnell erreichen: ein Knopf je Weg, der erfasst ist
+  const weg = (href, symbol, text) => '<a class="tmx-btn tmx-kweg" href="' + esc(href) + '">' + icon(symbol) + "<span>" + text + "</span></a>";
+  const wege = (c.email1 ? weg("mailto:" + c.email1, "mail", "E-Mail schreiben") : "") + (c.direktwahl ? weg("tel:" + nr(c.direktwahl), "telefon", "Direktwahl anrufen") : "") + (c.mobile ? weg("tel:" + nr(c.mobile), "handy", "Mobile anrufen") : "");
+  // Die Adresse gehört im CRM zur Firma, nicht zur Person. Bei «Privatpersonen» steht sie im Kommentar.
+  const adr = f && !privat ? [f.adresse, [f.plz, f.ort].filter(Boolean).join(" "), f.land].filter(Boolean) : [];
+  const adresse = !f ? "" : privat ? "" : '<section class="tmx-kblock"><h4>Adresse</h4><address id="tmx-k-adr"><button class="tmx-klink" onclick="TMX.close();ctrl.openFirma(' + f.id + ')">' + esc(f.title) + "</button>" +
+    (adr.length ? adr.map((z) => "<span>" + esc(z) + "</span>").join("") : '<span class="tmx-mute">Bei dieser Firma ist noch keine Adresse erfasst.</span>') + "</address>" +
+    (adr.length ? "" : '<button class="tmx-btn link" onclick="TMX.firmaOpen(' + f.id + ')">Adresse bei der Firma erfassen</button>') + "</section>";
   X.form = null;
-  X.modal('<div class="tmx-modal" role="dialog" aria-modal="true" aria-label="Kontakt"><div class="tmx-modal-h"><div><b>' + esc(kName(c)) + (c.archiviert ? ' <span class="tmx-z gray">archiviert</span>' : "") + "</b><small>" + esc([c.funktion, c.rolle].filter(Boolean).join(" · ")) + '</small></div><button onclick="TMX.close()" aria-label="Schliessen">✕</button></div>' +
-    '<div class="tmx-modal-b"><div>' + zeile("Firma", f ? '<button class="tmx-klink" onclick="TMX.close();ctrl.openFirma(' + f.id + ')">' + esc(f.title) + "</button>" : "") + zeile("Anrede", esc(rk.Anrede || "")) +
-    zeile("E-Mail", [mail(c.email1), mail(rk.Email2)].filter(Boolean).join("<br>")) + zeile("Direktwahl", tel(c.direktwahl)) + zeile("Mobile", tel(c.mobile)) +
-    zeile("Geburtstag", rk.Geburtstag ? U.dmy(U.dat(rk.Geburtstag)) : "") + zeile("Lead bbz", esc(rk.Leadbbz0 || "")) + zeile("SGF", arr(rk.SGF).map((x) => '<span class="tmx-z gray">' + esc(x) + "</span>").join(" ")) + "</div>" +
-    (rk.Kommentar ? '<div class="tmx-volltext">' + esc(rk.Kommentar) + "</div>" : "") +
+  X.modal('<div class="tmx-modal tmx-kontakt" role="dialog" aria-modal="true" aria-label="Kontakt"><div class="tmx-modal-h"><div class="tmx-kkopf"><span class="tmx-av gross">' + esc(((c.vorname || "").charAt(0) + (c.nachname || "").charAt(0)).toUpperCase() || "?") + "</span><div><b>" + esc(kName(c)) + (c.archiviert ? ' <span class="tmx-z gray">archiviert</span>' : "") + "</b><small>" +
+      esc([c.funktion, c.rolle].filter(Boolean).join(" · ")) + "</small>" + (f ? '<small><a class="tmx-klink" id="tmx-k-firma" href="#" onclick="TMX.close();ctrl.openFirma(' + f.id + ');return false">' + esc(f.title) + "</a>" + (f.ort && !privat ? " · " + esc(f.ort) : "") + "</small>" : "") + '</div></div><button onclick="TMX.close()" aria-label="Schliessen">✕</button></div>' +
+    '<div class="tmx-modal-b">' + (wege ? '<div class="tmx-kwege">' + wege + "</div>" : "") +
+    // Links: wie erreiche ich die Person und wer ist sie. Rechts: wo sitzt sie, und was ist als Kommentar erfasst.
+    '<div class="tmx-kgrid"><div>' + block("Erreichbar", zeile("E-Mail", [mail(c.email1), mail(rk.Email2)].filter(Boolean).join("<br>")) + zeile("Direktwahl", tel(c.direktwahl)) + zeile("Mobile", tel(c.mobile)) + zeile("Zentrale", f && !privat ? tel(f.hauptnummer) : ""), "Weder E-Mail noch Telefon erfasst.") +
+      block("Zur Person", zeile("Anrede", esc(rk.Anrede || "")) + zeile("Geburtstag", rk.Geburtstag ? U.dmy(U.dat(rk.Geburtstag)) : "") + zeile("Lead bbz", esc(rk.Leadbbz0 || "")) + zeile("SGF", arr(rk.SGF).map((x) => '<span class="tmx-z gray">' + esc(x) + "</span>").join(" ")), "Keine weiteren Angaben erfasst.") + "</div><div>" + adresse +
+      (rk.Kommentar ? '<section class="tmx-kblock"><h4>' + (privat ? "Adresse und Notizen" : "Kommentar") + '</h4><p class="tmx-ktext">' + esc(rk.Kommentar) + "</p></section>" : "") + "</div></div>" +
     teil("Offene Aufgaben", offene.length, aHtml || '<div class="tmx-hint" style="padding:2px 0">Keine offene Aufgabe.</div>') +
     teil("Aktivitäten", akt.length, akt.length ? akt.slice(0, 5).map((n) => X.aktHtml(n, null)).join("") + (akt.length > 5 ? '<div class="tmx-hint" style="padding:6px 0 0">Die übrigen ' + (akt.length - 5) + " stehen auf der Firmenseite.</div>" : "") : '<div class="tmx-hint" style="padding:2px 0">Noch keine Aktivität erfasst.</div>') + "</div>" +
     '<div class="tmx-modal-f"><button class="tmx-btn" style="margin-right:auto" onclick="TMX.aktOpen({kontaktId:' + c.id + ",firmaId:" + (c.firmaLookupId || "null") + '})">+ Aktivität</button><button class="tmx-btn" onclick="TMX.aufgOpen({kontaktId:' + c.id + ",firmaId:" + (c.firmaLookupId || "null") + '})">+ Aufgabe</button>' +
@@ -263,11 +274,29 @@ const zurFirma = (e) => { const z = e.target.closest && e.target.closest("[data-
 document.addEventListener("click", zurFirma, true);
 document.addEventListener("keydown", (e) => { if (e.key === "Enter") zurFirma(e); }, true);
 
+// Firmenliste nach Kategorie: Am Anfang stehen nur die Kunden. Lieferanten und Übrige liegen einen Klick daneben.
+// Eine Firma ohne Kategorie zählt zu den Kunden, damit keine Firma aus der Liste fällt.
+X.fiKat = "Kunde";
+const MEHRZ = { Kunde: "Kunden", Lieferant: "Lieferanten" };
+const katListe = () => { const cs = ((X.choices.firms || {}).Kategorie || []).slice(); return cs.length ? cs : ["Kunde", "Lieferant", "Übrige"]; };
+const katVon = (id) => String((raw("firms", id) || {}).Kategorie || "").trim() || "Kunde";
+const mitKat = () => X.hat("firms", "Kategorie") && (state.raw.firms || []).some((f) => f.Kategorie);
+X.fiKatSet = (k) => { X.fiKat = k; state.ui.selectedFirmaId = null; ctrl.render(); };
+// Umschalter für die Filterleiste (listen.js setzt ihn ein)
+X.fiKatLeiste = () => !mitKat() ? "" : '<div class="tmx-seg" id="tmx-fi-wahl" role="group" aria-label="Kategorie">' + katListe().map((k) => [k, MEHRZ[k] || k]).concat([["", "Alle"]]).map((k) =>
+  '<button class="' + (X.fiKat === k[0] ? "active" : "") + '" aria-pressed="' + (X.fiKat === k[0]) + '" data-kat="' + esc(k[0]) + '" onclick="TMX.fiKatSet(this.dataset.kat)">' + esc(k[1]) + "</button>").join("") + "</div>";
+
 X.after.push((r) => {
   if (r === "firmen") {
     const bar = document.querySelector(".fi-toolbar");
     if (bar && !bar.querySelector(".tmx-neu-firma")) bar.insertAdjacentHTML("beforeend", '<button class="tm-btn tm-btn-sm tm-btn-primary tmx-neu-firma" onclick="TMX.firmaOpen()">+ Firma</button>');
-    document.querySelectorAll("[data-action='fi-select']").forEach((z) => { z.tabIndex = 0; z.setAttribute("role", "link"); });
+    const zeilen = [...document.querySelectorAll("tr[data-action='fi-select']")], mit = mitKat(); let n = 0;
+    zeilen.forEach((z) => { z.tabIndex = 0; z.setAttribute("role", "link"); const da = !mit || !X.fiKat || katVon(z.dataset.id) === X.fiKat; z.hidden = !da; if (da) n++; });
+    // Zeile über der Tabelle: was gezeigt wird und was ausgeblendet ist
+    const meta = document.querySelector(".fi-meta"), weg = zeilen.length - n, was = !mit || !X.fiKat ? (n === 1 ? "Firma" : "Firmen") : n === 1 ? X.fiKat : MEHRZ[X.fiKat] || X.fiKat;
+    if (meta) meta.innerHTML = '<b id="tmx-fi-n">' + n + "</b> " + esc(was) + (weg ? ' <span class="tmx-fi-weg">· ' + weg + (weg === 1 ? " weitere Firma ist" : " weitere Firmen sind") + ' ausgeblendet <button class="tmx-btn link" onclick="TMX.fiKatSet(\'\')">Alle zeigen</button></span>' : "");
+    const tb = document.querySelector(".fi-tbl tbody");
+    if (tb && zeilen.length && !n) tb.insertAdjacentHTML("beforeend", '<tr class="tmx-fi-leer"><td colspan="6">Keine Firma in dieser Auswahl.</td></tr>');
     return;
   }
   if (r !== "firma-detail") return;
@@ -277,10 +306,6 @@ X.after.push((r) => {
   const kopf = (c, html) => { const hd = c && c.querySelector(".fd-card-hd"); if (hd) hd.insertAdjacentHTML("beforeend", '<span class="tmx-kopf">' + html + "</span>"); };
   const zahl = (c, text) => { const el = c && c.querySelector(".fd-card-count"); if (el) el.textContent = text; };
   const leer = (text) => '<div class="tmx-hint" style="padding:6px 0">' + text + "</div>";
-
-  // Kopf: die häufigsten Handlungen
-  const top = document.querySelector(".fd-hdr-top > div:last-child");
-  if (top) top.insertAdjacentHTML("afterbegin", '<button class="tm-btn tm-btn-sm tm-btn-primary" onclick="TMX.aktOpen({firmaId:' + fid + '})">+ Aktivität</button>');
 
   // Stammdaten
   const cS = karte("Stammdaten"), rf = raw("firms", fid) || {};

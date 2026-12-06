@@ -317,7 +317,7 @@ body.tmx-mod {
 /* ── Breite Fenster: Leiste links, Ansichten als schwebende Flächen ── */
 @media (min-width:900px) {
   body.tmx-mod { padding-left:var(--rail-w); }
-  body.tmx-mod.tmx-abr .tm-view-root { height:calc(100vh - 60px); }
+  body.tmx-mod.tmx-leiste .tm-view-root { height:calc(100vh - 60px); }
   body.tmx-mod {
     .tm-header { position:fixed; top:0; left:0; bottom:0; width:var(--rail-w); height:auto; flex-direction:column; align-items:center; background:var(--rail); border:none; padding:16px 0 14px; z-index:100; }
     .tm-header-left { width:62px; height:50px; padding:0; border:none; background:#fff; border-radius:14px; justify-content:center; flex-shrink:0; }
@@ -366,7 +366,7 @@ body.tmx-mod {
 /* ── Handy und schmale Fenster: Kopfzeile oben, Bereiche unten ── */
 @media (max-width:899px) {
   body.tmx-mod .tm-view-root { height:calc(100vh - 52px - 60px); }
-  body.tmx-mod.tmx-abr .tm-view-root { height:calc(100vh - 52px - 60px - 52px); }
+  body.tmx-mod.tmx-leiste .tm-view-root { height:calc(100vh - 52px - 60px - 52px); }
   body.tmx-mod {
     .tm-header { border-bottom:1px solid var(--line); }
     #tmx-capture { order:2; margin-left:auto; border:none; background:none; padding:0; height:auto; }
@@ -682,24 +682,26 @@ body.tmx-mod {
   .tmx-tagliste { display:flex; flex-direction:column; gap:8px; }
   .tmx-card-p { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
-@media (max-width:1199px) { body.tmx-mod .tmx-mks.jahr { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+/* Beim Drucken rechnet der Browser mit einer schmalen Seite (rund 800 px), egal ob hoch oder quer. Solange das Druckblatt offen ist
+   (body.tmx-druckt), gelten die Regeln für schmale Fenster deshalb nicht: Das Blatt zeigt immer die breite Fassung. */
+@media (max-width:1199px) { body.tmx-mod:not(.tmx-druckt) .tmx-mks.jahr { grid-template-columns:repeat(3, minmax(0,1fr)); } }
 @media (max-width:899px) {
-  body.tmx-mod .tmx-tools #tmx-cal-wer { flex:1 1 100%; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-tools #tmx-cal-wer { flex:1 1 100%; }
   /* Schmale Fenster: im Monat zeigt die Farbe der Zelle die Anzahl, die Einsätze stehen nach dem Antippen darunter */
-  body.tmx-mod .tmx-body:has(.tmx-mg) { display:block; }
-  body.tmx-mod :is(.tmx-mg-h, .tmx-mg-w) { grid-template-columns:repeat(7, minmax(0,1fr)); gap:3px; } body.tmx-mod :is(.tmx-mg-h .kw, .tmx-mg-w > .kw) { display:none; }
-  body.tmx-mod .tmx-mg-h span { padding:0; text-align:center; }
-  body.tmx-mod .tmx-mg-w { min-height:0; } body.tmx-mod .tmx-mc { padding:0; } body.tmx-mod :is(.tmx-ev, .tmx-mc-mehr) { display:none; }
-  body.tmx-mod .tmx-mc-d { align-self:stretch; height:46px; padding:0; border-radius:10px; text-align:center; font-size:14px; }
-  body.tmx-mod .tmx-mc.n1 { background:#cfe0f5; } body.tmx-mod .tmx-mc.n2 { background:#7fb0e8; } body.tmx-mod .tmx-mc.n3 { background:#1b62ad; }
-  body.tmx-mod .tmx-mc:is(.n1, .n2) .tmx-mc-d { color:var(--ink); } body.tmx-mod .tmx-mc.n3 .tmx-mc-d { color:#fff; }
-  body.tmx-mod .tmx-mc.open { box-shadow:inset 0 0 0 2px var(--crit); }
-  body.tmx-mod .tmx-mc.today .tmx-mc-d { background:none; color:var(--ink); outline:2px solid var(--ink); outline-offset:-3px; } body.tmx-mod .tmx-mc.today.n3 .tmx-mc-d { color:#fff; outline-color:#fff; }
-  body.tmx-mod .tmx-callegende.breit { display:none; } body.tmx-mod .tmx-callegende.schmal { display:flex; }
-  body.tmx-mod .tmx-mc.out { opacity:.45; }
-  body.tmx-mod .tmx-mks.quartal { grid-template-columns:1fr; } body.tmx-mod .tmx-mks.jahr { grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
-  body.tmx-mod .tmx-mks.jahr .tmx-mk { padding:8px 6px 8px; } body.tmx-mod .tmx-mks.jahr .tmx-mk-d { height:22px; font-size:11px; border-radius:5px; } body.tmx-mod .tmx-mks.jahr :is(.tmx-mk-wd, .tmx-mk-g) { gap:2px; }
-  body.tmx-mod .tmx-mks.jahr .tmx-mk-h { flex-wrap:wrap; gap:0 6px; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-body:has(.tmx-mg) { display:block; }
+  body.tmx-mod:not(.tmx-druckt) :is(.tmx-mg-h, .tmx-mg-w) { grid-template-columns:repeat(7, minmax(0,1fr)); gap:3px; } body.tmx-mod:not(.tmx-druckt) :is(.tmx-mg-h .kw, .tmx-mg-w > .kw) { display:none; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mg-h span { padding:0; text-align:center; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mg-w { min-height:0; } body.tmx-mod:not(.tmx-druckt) .tmx-mc { padding:0; } body.tmx-mod:not(.tmx-druckt) :is(.tmx-ev, .tmx-mc-mehr) { display:none; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mc-d { align-self:stretch; height:46px; padding:0; border-radius:10px; text-align:center; font-size:14px; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mc.n1 { background:#cfe0f5; } body.tmx-mod:not(.tmx-druckt) .tmx-mc.n2 { background:#7fb0e8; } body.tmx-mod:not(.tmx-druckt) .tmx-mc.n3 { background:#1b62ad; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mc:is(.n1, .n2) .tmx-mc-d { color:var(--ink); } body.tmx-mod:not(.tmx-druckt) .tmx-mc.n3 .tmx-mc-d { color:#fff; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mc.open { box-shadow:inset 0 0 0 2px var(--crit); }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mc.today .tmx-mc-d { background:none; color:var(--ink); outline:2px solid var(--ink); outline-offset:-3px; } body.tmx-mod:not(.tmx-druckt) .tmx-mc.today.n3 .tmx-mc-d { color:#fff; outline-color:#fff; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-callegende.breit { display:none; } body.tmx-mod:not(.tmx-druckt) .tmx-callegende.schmal { display:flex; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mc.out { opacity:.45; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mks.quartal { grid-template-columns:1fr; } body.tmx-mod:not(.tmx-druckt) .tmx-mks.jahr { grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mks.jahr .tmx-mk { padding:8px 6px 8px; } body.tmx-mod:not(.tmx-druckt) .tmx-mks.jahr .tmx-mk-d { height:22px; font-size:11px; border-radius:5px; } body.tmx-mod:not(.tmx-druckt) .tmx-mks.jahr :is(.tmx-mk-wd, .tmx-mk-g) { gap:2px; }
+  body.tmx-mod:not(.tmx-druckt) .tmx-mks.jahr .tmx-mk-h { flex-wrap:wrap; gap:0 6px; }
 }
 
 /* ── Projekt: Hinweis auf fehlende Listen, Bemerkung ── */
@@ -799,4 +801,138 @@ body.tmx-mod {
   .tmx-g-w { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; width:100%; padding:6px 0; border:none; background:none; font:inherit; text-align:left; cursor:pointer; color:var(--ink); }
   .tmx-g-w b { font-weight:600; font-size:13.5px; } .tmx-g-w span { font-size:13px; color:var(--warn); } .tmx-g-w.spaet span { color:var(--crit); font-weight:600; } .tmx-g-w:hover b { text-decoration:underline; }
 }
-@media (max-width:899px) { body.tmx-mod .tmx-g-l { padding:6px 8px 6px 10px; } body.tmx-mod .tmx-g-l b { font-size:12px; } }
+@media (max-width:899px) { body.tmx-mod:not(.tmx-druckt) .tmx-g-l { padding:6px 8px 6px 10px; } body.tmx-mod:not(.tmx-druckt) .tmx-g-l b { font-size:12px; } }
+
+/* ── Einzelseiten: «Zurück» und Pfad in der Leiste über der Seite ── */
+body.tmx-mod {
+  .tmx-sub.einzel { gap:14px; }
+  .tmx-zur { display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 16px 0 12px; flex:none; border:1px solid var(--line); border-radius:11px; background:var(--surface); color:var(--ink);
+    font:700 14px var(--font-body); cursor:pointer; box-shadow:0 1px 2px rgba(14,26,43,.06); transition:background .12s, border-color .12s; }
+  .tmx-zur svg { width:18px; height:18px; color:var(--accent-mid); }
+  .tmx-zur:hover { background:var(--accent-soft); border-color:#b9d3ee; }
+  .tmx-pfad { display:flex; align-items:center; gap:8px; min-width:0; font-size:14px; color:var(--ink-3); white-space:nowrap; overflow:hidden; }
+  .tmx-pfad button { border:none; background:none; padding:4px 2px; margin:0; font:600 14px var(--font-body); color:var(--accent-mid); cursor:pointer; border-radius:6px; flex:none; max-width:26ch; overflow:hidden; text-overflow:ellipsis; }
+  .tmx-pfad button:hover { text-decoration:underline; }
+  .tmx-pfad i { font-style:normal; color:var(--ink-4, #9aa6b4); flex:none; }
+  .tmx-pfad b { font-weight:700; color:var(--ink); min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  /* Die alten Rückwege der bestehenden App entfallen */
+  .fd-back, .ae-back { display:none !important; }
+  .fd-hdr-top:not(:has(a)) { display:none; }
+  .tmx-pkopf { margin-bottom:8px; }
+}
+@media (min-width:900px) { body.tmx-mod.tmx-leiste .pd-shell { padding-top:4px; } body.tmx-mod.tmx-leiste .fd-hdr-inner { padding-top:4px; } }
+@media (max-width:899px) {
+  body.tmx-mod .tmx-sub.einzel { gap:10px; }
+  body.tmx-mod .tmx-pfad > :not(b) { display:none; } body.tmx-mod .tmx-pfad b { font-size:15px; }
+  body.tmx-mod .tmx-zur { height:36px; padding:0 12px 0 10px; }
+}
+
+/* ── Firmenliste: Zeile über der Tabelle ── */
+body.tmx-mod {
+  .fi-meta b { font:700 15px var(--font-display); color:var(--ink); }
+  .tmx-fi-weg { color:var(--ink-3); } .tmx-fi-weg .tmx-btn.link { margin-left:4px; }
+  .tmx-fi-leer td { text-align:center; padding:32px; color:var(--ink-3); }
+  tr[hidden] { display:none !important; }
+}
+
+/* ── Kontakt-Ansicht ── */
+body.tmx-mod {
+  .tmx-modal.tmx-kontakt { width:min(780px, calc(100vw - 24px)); }
+  .tmx-kkopf { display:flex; align-items:center; gap:14px; min-width:0; }
+  .tmx-kkopf > div { min-width:0; } .tmx-kkopf b { font-size:19px; } .tmx-kkopf small { display:block; margin-top:1px; }
+  .tmx-av.gross { width:52px; height:52px; font-size:17px; flex:none; }
+  .tmx-kwege { display:flex; flex-wrap:wrap; gap:8px; }
+  .tmx-kweg { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:0 14px; text-decoration:none; color:var(--accent); background:var(--accent-soft); border-color:transparent; font-weight:600; }
+  .tmx-kweg:hover { background:#d5e6f8; } .tmx-kweg svg { width:17px; height:17px; }
+  .tmx-kgrid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; align-items:start; }
+  .tmx-kgrid > div { display:flex; flex-direction:column; gap:12px; min-width:0; }
+  .tmx-kkopf a.tmx-klink { color:var(--accent-mid); text-decoration:none; font-weight:600; } .tmx-kkopf a.tmx-klink:hover { text-decoration:underline; }
+  .tmx-kblock { border:1px solid var(--line-soft); border-radius:14px; padding:14px 16px; background:var(--canvas); min-width:0; }
+  .tmx-kblock h4 { margin:0 0 8px; font:700 11.5px var(--font-body); letter-spacing:.07em; text-transform:uppercase; color:var(--ink-3); }
+  .tmx-kblock dl { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:6px 14px; margin:0; font-size:14px; }
+  .tmx-kblock dt { color:var(--ink-3); } .tmx-kblock dd { margin:0; color:var(--ink); font-weight:600; overflow-wrap:anywhere; }
+  .tmx-kblock a { color:var(--accent-mid); text-decoration:none; } .tmx-kblock a:hover { text-decoration:underline; }
+  .tmx-kblock address { font-style:normal; font-size:14px; line-height:1.5; color:var(--ink); display:flex; flex-direction:column; align-items:flex-start; }
+  .tmx-kblock address .tmx-klink { margin-bottom:2px; }
+  .tmx-ktext { margin:0; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .tmx-kontakt .tmx-ksec { margin-top:4px; }
+}
+@media (max-width:640px) { body.tmx-mod .tmx-kgrid { grid-template-columns:1fr; } }
+
+/* ── Einsatz als Fenster (Projektplan) ── */
+body.tmx-mod {
+  .tmx-modal.tmx-einsatz { width:min(560px, calc(100vw - 24px)); }
+  .tmx-einsatz .tmx-modal-b { gap:0; padding:6px 22px 14px; }
+  .tmx-einsatz .tmx-dp-sec { padding:14px 0; border-bottom:1px solid var(--line-soft); } .tmx-einsatz .tmx-dp-sec:last-child { border-bottom:none; }
+  .tmx-einsatz .tmx-dp-title, .tmx-einsatz .tmx-dp-sub { display:none; }
+  /* Bezeichnung und Wert stehen nebeneinander, wie in der Kontakt-Ansicht */
+  .tmx-einsatz .tmx-row { justify-content:flex-start; gap:14px; } .tmx-einsatz .tmx-row > span:first-child { flex:none; width:112px; } .tmx-einsatz .tmx-row > span:last-child { text-align:left; }
+  .tmx-g-tipp { font-size:12.5px; }
+}
+
+/* ── Drucken und Export: Knopf, Menü, Tabelle ── */
+body.tmx-mod {
+  .tmx-ausk { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:0 13px; font-weight:600; color:var(--ink-2); background:var(--surface); white-space:nowrap; }
+  .tmx-ausk svg { width:17px; height:17px; color:var(--ink-3); flex:none; }
+  .tmx-ausk:hover { color:var(--ink); } .tmx-ausk:hover svg { color:var(--accent-mid); }
+  .tmx-tools .tmx-ausk { min-height:34px; border-radius:10px; }
+  .tmx-leiste-r.tmx-btns { align-items:center; gap:8px; flex-wrap:nowrap; }
+  .tmx-menu.tmx-aus { left:auto; bottom:auto; min-width:300px; max-width:calc(100vw - 20px); }
+  .tmx-dtab { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .tmx-dtab th { text-align:left; font:700 10.5px var(--font-body); letter-spacing:.05em; text-transform:uppercase; color:var(--ink-3); padding:6px 8px; border-bottom:1.5px solid #c9d2de; white-space:nowrap; }
+  .tmx-dtab td { padding:5px 8px; border-bottom:1px solid var(--line-soft); vertical-align:top; color:var(--ink); }
+  .tmx-dtab .num { text-align:right; }
+  .tmx-modal.tmx-export { width:min(980px, calc(100vw - 24px)); }
+  .tmx-export h4 { margin:6px 0 -6px; font:700 14px var(--font-display); }
+  .tmx-export-t { overflow:auto; max-height:46vh; border:1px solid var(--line-soft); border-radius:12px; }
+  .tmx-export-t .tmx-dtab th { position:sticky; top:0; background:var(--surface); }
+  .tmx-export-t .tmx-dtab td { white-space:nowrap; }
+  .tmx-modal-f .tmx-btn { display:inline-flex; align-items:center; gap:7px; }
+  .tmx-modal-f .tmx-btn svg { width:16px; height:16px; flex:none; }
+}
+@media (max-width:899px) { body.tmx-mod .tmx-ausk span { display:none; } body.tmx-mod .tmx-ausk { padding:0 10px; } }
+
+/* VIP steht in der Firmenliste als kleine Marke neben dem Namen (der Filter dafür ist weg) */
+body.tmx-mod .fi-vip { display:inline-block; margin-left:5px; padding:1px 7px; border-radius:999px; background:#fdf1cf; color:#7a4f00; font-size:10.5px; font-weight:700; letter-spacing:.04em; vertical-align:1px; }
+
+/* ── Druckansicht: ein Blatt über der App ── */
+.tmx-druck { position:fixed; inset:0; z-index:600; overflow:auto; background:#4b5868; padding:0 0 40px; }
+.tmx-druck-bar { position:sticky; top:0; left:0; z-index:2; display:flex; align-items:center; gap:12px; padding:10px 18px; background:#1d2a3a; color:#fff; font-size:13.5px; }
+.tmx-druck-bar b { font:700 15px var(--font-display, inherit); } .tmx-druck-bar > span { flex:1; min-width:0; color:#c5d0de; }
+.tmx-druck-bar .tmx-btn { min-height:36px; padding:0 14px; display:inline-flex; align-items:center; gap:7px; } .tmx-druck-bar .tmx-btn svg { width:17px; height:17px; }
+.tmx-druck-blatt { box-sizing:content-box; width:188mm; min-height:270mm; margin:22px auto 0; padding:11mm; background:#fff; color:#0e1a2b; box-shadow:0 10px 40px rgba(0,0,0,.35); }
+.tmx-druck.quer .tmx-druck-blatt { width:275mm; min-height:186mm; }
+.tmx-druck-kopf { display:flex; justify-content:space-between; align-items:flex-end; gap:20px; padding-bottom:9px; margin-bottom:14px; border-bottom:2px solid #0e1a2b; }
+.tmx-druck-kopf h1 { margin:0; font:800 21px/1.2 var(--font-display, inherit); letter-spacing:-.01em; } .tmx-druck-kopf p { margin:3px 0 0; font-size:12.5px; color:#3f4e63; }
+.tmx-druck-kopf .r { text-align:right; font-size:11.5px; color:#3f4e63; white-space:nowrap; } .tmx-druck-kopf .r b { display:block; color:#0e1a2b; }
+.tmx-druck-h { margin:18px 0 6px; font:700 14px var(--font-display, inherit); break-after:avoid; }
+.tmx-druck-leer { font-size:13px; color:#3f4e63; }
+.tmx-druck-blatt, .tmx-druck-blatt * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.tmx-druck-blatt button { cursor:default !important; }
+.tmx-druck-blatt .tmx-dtab td:first-child { white-space:nowrap; } .tmx-druck-blatt .tmx-dtab td.eng { white-space:nowrap; }
+.tmx-druck-blatt .tmx-dtab tr { break-inside:avoid; } .tmx-druck-blatt .tmx-dtab thead { display:table-header-group; }
+/* Kalender auf dem Blatt: Zeilen so hoch wie ihr Inhalt, nichts abgeschnitten */
+body.tmx-mod .tmx-druck-cal {
+  .tmx-mg { height:auto; display:block; } .tmx-mg-w { min-height:74px; break-inside:avoid; } .tmx-mc { min-height:74px; }
+  .tmx-ev .f, .tmx-ev .t { white-space:normal; }
+  .tmx-week { height:auto; min-height:0; } .tmx-day { min-height:150px; break-inside:avoid; }
+  .tmx-mks { height:auto; } .tmx-mk { break-inside:avoid; }
+  .tmx-mks.jahr { gap:8px; } .tmx-mks.jahr .tmx-mk { padding:6px 8px 8px; border-radius:10px; } .tmx-mks.jahr .tmx-mk-h { padding:0 3px 3px; } .tmx-mks.jahr .tmx-mk-h b { font-size:12.5px; }
+  .tmx-mks.jahr .tmx-mk-d { height:19px; font-size:10.5px; border-radius:5px; } .tmx-mks.jahr :is(.tmx-mk-wd, .tmx-mk-g) { gap:2px; } .tmx-mks.jahr .tmx-mk-wd { font-size:9.5px; padding-bottom:1px; }
+  &.jahr ~ .tmx-druck-h { break-before:page; }
+  .tmx-callegende { margin-top:10px; } .tmx-callegende.schmal { display:none; }
+  .sel, .tmx-mc.sel, .tmx-mk-d.sel { outline:none; box-shadow:none; }
+}
+/* Projektplan auf dem Blatt: die ganze Achse, nichts zum Schieben */
+body.tmx-mod .tmx-druck-plan .tmx-gantt { overflow:visible; max-width:none; } body.tmx-mod .tmx-druck-plan .tmx-g-l { position:static; }
+.tmx-druck-blatt .tmx-dtab td small { display:block; margin-top:1px; font-size:11px; color:#56657a; }
+.tmx-druck-liste .tmx-dtab { font-size:13px; } .tmx-druck-liste .tmx-dtab td { padding:7px 8px; }
+@media (max-width:1100px) { .tmx-druck-bar { flex-wrap:wrap; } .tmx-druck-bar > span { flex-basis:100%; order:5; } }
+@media print {
+  html, body { height:auto !important; overflow:visible !important; background:#fff !important; }
+  body.tmx-druckt { padding:0 !important; margin:0 !important; }
+  body.tmx-druckt > *:not(#tmx-druck) { display:none !important; }
+  .tmx-druck { position:static; overflow:visible; background:none; padding:0; }
+  .tmx-druck-bar { display:none !important; }
+  .tmx-druck-blatt, .tmx-druck.quer .tmx-druck-blatt { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; }
+}
