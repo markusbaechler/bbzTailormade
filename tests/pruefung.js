@@ -522,6 +522,28 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   ok("R5 andere Person im Formular der bestehenden App: die Zusage fällt auf «geplant» zurück", !(await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM);
   await p.close();
 
+  // Speicherprobe: spielt jede Schreibart durch und räumt wieder auf
+  p = await oeffne("");
+  const dbVor = await p.evaluate(() => JSON.stringify(Object.keys(TM_DEMO.db).map((l) => [l, TM_DEMO.db[l].length])));
+  await p.evaluate(() => TMX.probeOpen()); await p.click("#tmx-probe-ok"); await p.waitForFunction(() => !!TMX.probeErgebnis, null, { timeout: 20000 }); await ruhe(p);
+  const pe = await p.evaluate(() => ({ gut: TMX.probeErgebnis.gut, schlecht: TMX.probeErgebnis.schlecht, aus: TMX.probeErgebnis.aus, fehler: TMX.probeErgebnis.res.filter((r) => r.ok === false) }));
+  gleich("T1 Speicherprobe: alle Schritte bestehen, keiner wird ausgelassen", [pe.schlecht, pe.aus, pe.fehler], [0, 0, []]); ok("T1a die Probe umfasst mindestens 15 Schritte", pe.gut >= 15, pe.gut);
+  gleich("T2 nach der Probe ist jede Liste wieder gleich lang", await p.evaluate(() => JSON.stringify(Object.keys(TM_DEMO.db).map((l) => [l, TM_DEMO.db[l].length]))), dbVor);
+  ok("T3 das Ergebnis steht im Dialog und lässt sich als Text weitergeben", await p.evaluate(() => /Alle \d+ Schritte bestanden/.test(document.querySelector(".tmx-modal").textContent) && /OK +Firma anlegen/.test(TMX.probeText())));
+  await p.evaluate(() => TMX.close());
+  // Ein Fehler von SharePoint erscheint im Ergebnis, und es wird trotzdem aufgeräumt
+  await p.evaluate(() => { TMX.probeErgebnis = null; const l0 = TMX.api.lookup; TMX.api.lookup = async (list, id, v) => { if ("PersonLookupId0" in v && !v.PersonLookupId0) throw new Error("SharePoint hat die Änderung nicht gespeichert (PersonLookupId0)."); return l0(list, id, v); }; });
+  await p.evaluate(() => TMX.probeOpen()); await p.click("#tmx-probe-ok"); await p.waitForFunction(() => !!TMX.probeErgebnis, null, { timeout: 20000 }); await ruhe(p);
+  gleich("T4 scheitert ein Schritt, nennt die Probe ihn und räumt trotzdem auf", [await p.evaluate(() => TMX.probeErgebnis.res.filter((r) => r.ok === false).map((r) => r.name)), await p.evaluate(() => JSON.stringify(Object.keys(TM_DEMO.db).map((l) => [l, TM_DEMO.db[l].length])))], [["Einsatz: Referent wieder entfernen"], dbVor]);
+  gleich("T5 keine Fehler in der Konsole (ausser der Nachfrage, ob die gelöschten Einträge weg sind)", p.fehler.filter((f) => !/status: 404/.test(f)), []);
+  await p.close();
+  p = await oeffne("?nurlesen=1"); n0 = await logLen(p); await p.evaluate(() => TMX.probeOpen());
+  ok("T6 im schreibgeschützten Pilot startet die Probe nicht", await p.evaluate(() => /gesperrt/.test(document.querySelector(".tmx-modal").textContent) && !document.getElementById("tmx-probe-ok")) && (await logLen(p)) === n0);
+  await p.close();
+  p = await oeffne("?felder=aus"); await p.evaluate(() => TMX.probeOpen()); await p.click("#tmx-probe-ok"); await p.waitForFunction(() => !!TMX.probeErgebnis, null, { timeout: 20000 }); await ruhe(p);
+  gleich("T7 ohne die neuen Felder: nichts scheitert, die neuen Teile sind ausgelassen", await p.evaluate(() => [TMX.probeErgebnis.schlecht, TMX.probeErgebnis.aus >= 4]), [0, true]);
+  await p.close();
+
   console.log("B. Ohne die neuen Felder (Zustand vor den Anpassungen in SharePoint)");
   p = await oeffne("?felder=aus");
   gleich("L1 neue Teile sind aus, «ohne Referent» bleibt möglich", await p.evaluate(() => TMX.feat), { zeiten: false, zusagen: false, notizProjekte: false, richtwert: false, aufgaben: false, plan: false, leadOffen: true });
@@ -787,7 +809,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     const os = require("os"), { execFileSync } = require("child_process");
     const kopie = fs.mkdtempSync(path.join(os.tmpdir(), "tm-golive-"));
     fs.cpSync(ROOT, kopie, { recursive: true, filter: (f) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(f) });
-    const lies = (dir, f) => fs.readFileSync(path.join(dir, f)), bau = (...a) => execFileSync("python3", [path.join(kopie, "tools", "build_pilot.py"), ...a], { encoding: "utf8" });
+    const lies = (dir, f) => fs.readFileSync(path.join(dir, f)), bau = (...a) => execFileSync("python3", [path.join(kopie, "tools", "build_pilot.py"), ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const baum = (dir) => { const o = []; const geh = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const f = path.join(d, e.name); if (e.isDirectory()) geh(f); else o.push(path.relative(dir, f) + ":" + require("crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex")); }); geh(dir); return o.sort(); };
     const vorher = baum(kopie);
     bau("--golive");
