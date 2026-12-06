@@ -5,6 +5,13 @@
 "use strict";
 const X = window.TMX, U = X.u, esc = U.esc, L = X.L;
 const raw = (k, id) => ((state.raw && state.raw[k]) || []).find((r) => Number(r.id) === Number(id)) || null;
+// Beim Bearbeiten nur schicken, was im Formular geändert wurde. So bleibt stehen, was jemand anders inzwischen in einem anderen Feld
+// gespeichert hat, und ein Datum wird nicht neu geschrieben, nur weil das Formular geöffnet war.
+const DATUM = /^\d{4}-\d{2}-\d{2}T/, leerW = (v) => v == null || v === "";
+const gleichW = (a, b) => typeof a === "boolean" ? a === U.ja(b) : leerW(a) || leerW(b) ? leerW(a) && leerW(b) : DATUM.test(a) && DATUM.test(b) ? String(a).slice(0, 10) === String(b).slice(0, 10) : String(a) === String(b);
+const geaendert = (k, id, f) => { const r = raw(k, id); if (!r) return f; const o = {};
+  Object.keys(f).forEach((n) => { if (n.endsWith("@odata.type") || (n + "@odata.type") in f || !gleichW(f[n], r[n])) o[n] = f[n]; }); return o; };
+const aendern = async (k, liste, id, f) => { const g = geaendert(k, id, f); if (Object.keys(g).length) await X.api.patch(liste, id, g); return id; };
 const firma = (id) => state.data.firms.find((f) => f.id === Number(id)) || null;
 const firmen = () => state.data.firms.slice().sort((a, b) => a.title.localeCompare(b.title, "de"));
 const kName = (c) => c ? [c.vorname, c.nachname].filter(Boolean).join(" ") : "";
@@ -89,7 +96,7 @@ X.firmaSave = () => { const st = X.form, titel = val("tmx-fi-name"), hat = (n) =
   if (!st.id && !st.merk.id && state.data.firms.some((f) => f.title.trim().toLowerCase() === titel.toLowerCase())) return fehler("Eine Firma mit diesem Namen gibt es schon. Bitte dort weiterarbeiten oder den Namen ergänzen, zum Beispiel mit dem Ort.");
   const f = { Adresse: val("tmx-fi-adr") || null, PLZ: val("tmx-fi-plz") || null, Ort: val("tmx-fi-ort") || null, Land: val("tmx-fi-land") || null, Hauptnummer: val("tmx-fi-tel") || null };
   if (hat("Kategorie")) f.Kategorie = val("tmx-fi-kat"); if (hat("Klassifizierung")) f.Klassifizierung = val("tmx-fi-kl") || ""; if (hat("VIP")) f.VIP = chk("tmx-fi-vip");
-  sichern(async () => { if (st.id) { await X.api.patch(L.firms, st.id, Object.assign({ Title: titel }, f)); return st.id; } return X.api.create(L.firms, titel, null, f, st.merk); },
+  sichern(async () => { if (st.id) return aendern("firms", L.firms, st.id, Object.assign({ Title: titel }, f)); return X.api.create(L.firms, titel, null, f, st.merk); },
     st.id ? "Firma gespeichert." : "Firma erfasst.", (fid) => ctrl.openFirma(fid));
 };
 
@@ -118,14 +125,16 @@ X.sgfToggle = (b) => { const st = X.form, s = b.dataset.sgf, an = !st.sgf.includ
 X.kontaktSave = () => { const st = X.form, nn = val("tmx-ko-nn"), fid = Number(val("tmx-ko-firma")) || null, hat = (n) => X.hat("contacts", n);
   if (!nn) return fehler("Bitte den Nachnamen eingeben.");
   if (!fid) return fehler("Bitte eine Firma zuweisen.");
-  if ([val("tmx-ko-m1"), val("tmx-ko-m2")].some((m) => m && !/^\S+@\S+\.\S+$/.test(m))) return fehler("Bitte die E-Mail-Adresse prüfen.");
+  // Eine bestehende Adresse in alter Schreibweise darf das Speichern anderer Angaben nicht verhindern
+  const alt = (st.id && raw("contacts", st.id)) || {};
+  if ([[val("tmx-ko-m1"), alt.Email1], [val("tmx-ko-m2"), alt.Email2]].some(([m, a]) => m && m !== String(a || "").trim() && !/^\S+@\S+\.\S+$/.test(m))) return fehler("Bitte die E-Mail-Adresse prüfen.");
   const f = { Vorname: val("tmx-ko-vn") || null, Funktion: val("tmx-ko-fkt") || null, Email1: val("tmx-ko-m1") || null, Direktwahl: val("tmx-ko-dw") || null, Mobile: val("tmx-ko-mob") || null };
   if (hat("Anrede")) f.Anrede = val("tmx-ko-anr") || ""; if (hat("Rolle")) f.Rolle = val("tmx-ko-rolle") || ""; if (hat("Leadbbz0")) f.Leadbbz0 = val("tmx-ko-lead") || "";
   if (hat("Email2")) f.Email2 = val("tmx-ko-m2") || null; if (hat("Kommentar")) f.Kommentar = val("tmx-ko-kom") || null;
   if (hat("Geburtstag")) f.Geburtstag = U.sp(val("tmx-ko-geb")); if (hat("Archiviert")) f.Archiviert = chk("tmx-ko-arch");
   // SGF nur mitschicken, wenn die Auswahl geändert wurde
   if (hat("SGF") && (st.sgf.length !== st.sgfAlt.length || st.sgf.some((s) => !st.sgfAlt.includes(s)))) { f["SGF@odata.type"] = "Collection(Edm.String)"; f.SGF = st.sgf.slice(); }
-  sichern(async () => { if (st.id) { await X.api.patch(L.contacts, st.id, Object.assign({ Title: nn, FirmaLookupId: fid }, f)); return st.id; } return X.api.create(L.contacts, nn, { FirmaLookupId: fid }, f, st.merk); },
+  sichern(async () => { if (st.id) return aendern("contacts", L.contacts, st.id, Object.assign({ Title: nn, FirmaLookupId: fid }, f)); return X.api.create(L.contacts, nn, { FirmaLookupId: fid }, f, st.merk); },
     st.id ? "Kontakt gespeichert." : "Kontakt erfasst.");
 };
 // Aus einem Aktivitäts- oder Aufgabenformular heraus einen Kontakt erfassen und danach mit dem Entwurf weiterfahren
@@ -164,7 +173,7 @@ X.aktOpen = (o) => { o = o || {};
 X.aktSave = () => { const st = X.form, text = val("tmx-ak-text"), datum = val("tmx-ak-datum"), kid = st.id ? st.kontaktId : Number(val("tmx-x-kontakt")) || null, hat = (k) => X.hat("history", k);
   const art = val("tmx-ak-art"), lead = val("tmx-ak-lead");
   if (!text && !art) return fehler("Bitte eine Notiz schreiben oder eine Kontaktart wählen.");
-  if (!kid) return fehler("Bitte einen Kontakt wählen. Über den Kontakt wird die Aktivität dem Kunden zugeordnet.");
+  if (!kid && !st.id) return fehler("Bitte einen Kontakt wählen. Über den Kontakt wird die Aktivität dem Kunden zugeordnet.");
   if (!datum) return fehler("Bitte ein Datum wählen.");
   merkeLead(lead);
   const f = { Datum: U.sp(datum) };
@@ -174,7 +183,7 @@ X.aktSave = () => { const st = X.form, text = val("tmx-ak-text"), datum = val("t
   if (st.id || text) f.Notizen = text || null;
   if (X.feat.notizProjekte && (st.id || st.tags.length)) f.TMProjektIds = U.idText(st.tags);
   const k = st.tags.length;
-  sichern(async () => { if (st.id) { await X.api.patch(L.history, st.id, f); return st.id; } return X.api.create(L.history, "Aktivitaet-" + datum, { NachnameLookupId: kid }, f, st.merk); },
+  sichern(async () => { if (st.id) return aendern("history", L.history, st.id, f); return X.api.create(L.history, "Aktivitaet-" + datum, { NachnameLookupId: kid }, f, st.merk); },
     st.id ? "Aktivität gespeichert." : "Aktivität erfasst. Sie steht beim Kunden" + (X.feat.notizProjekte && k ? " und in " + k + (k === 1 ? " Projekt." : " Projekten.") : "."));
 };
 X.aktDel = () => loeschen(L.history, X.form.id, "Diese Aktivität wirklich löschen? Das lässt sich nicht rückgängig machen.", "Aktivität gelöscht.");
@@ -210,12 +219,12 @@ X.aufgOpen = (o) => { o = o || {};
 };
 X.aufgSave = () => { const st = X.form, titel = val("tmx-au-titel"), kid = st.id ? st.kontaktId : Number(val("tmx-x-kontakt")) || null, hat = (k) => X.hat("tasks", k);
   if (!titel) return fehler("Bitte beschreiben, was zu tun ist.");
-  if (!kid) return fehler("Bitte einen Kontakt wählen. Über den Kontakt wird die Aufgabe dem Kunden zugeordnet.");
+  if (!kid && !st.id) return fehler("Bitte einen Kontakt wählen. Über den Kontakt wird die Aufgabe dem Kunden zugeordnet.");
   const due = val("tmx-au-due"), status = val("tmx-au-status"), lead = val("tmx-au-lead"), f = {}; merkeLead(lead);
   if (hat("Deadline") && (st.id || due)) f.Deadline = U.sp(due);
   if (hat("Status") && (st.id || status)) f.Status = status || "";
   if (hat("Leadbbz") && (st.id || lead)) f.Leadbbz = lead || "";
-  sichern(async () => { if (st.id) { await X.api.patch(L.tasks, st.id, Object.assign({ Title: titel }, f)); return st.id; } return X.api.create(L.tasks, titel, { NameLookupId: kid }, f, st.merk); },
+  sichern(async () => { if (st.id) return aendern("tasks", L.tasks, st.id, Object.assign({ Title: titel }, f)); return X.api.create(L.tasks, titel, { NameLookupId: kid }, f, st.merk); },
     st.id ? "Aufgabe gespeichert." : "Aufgabe erfasst.");
 };
 X.aufgDel = () => loeschen(L.tasks, X.form.id, "Diese Aufgabe wirklich löschen? Das lässt sich nicht rückgängig machen.", "Aufgabe gelöscht.");

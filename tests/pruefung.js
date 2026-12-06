@@ -296,6 +296,34 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("E6 Aufgabe geändert, Termin geleert", [tAlt.Title, tAlt.Deadline], ["Prüfaufgabe geändert", undefined]);
   await p.evaluate((i) => TMX.aufgOpen({ id: i }), tid); await p.click(".tmx-modal-f .tmx-btn.red"); await ruhe(p);
   gleich("E7 Aufgabe gelöscht", await feld(p, "CRMTasks", tid), null);
+  // Bearbeiten schickt nur, was geändert wurde: Ein Datum, das SharePoint anders gespeichert hat, und die Änderung einer Kollegin bleiben stehen
+  await p.evaluate(() => { const c = TM_DEMO.db.CRMContacts.find((x) => x.id === "201").fields; c.Geburtstag = "1984-05-16T22:00:00Z"; c.Email1 = "alt@x.ch; zwei@x.ch"; });
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  await p.evaluate(() => { TM_DEMO.db.CRMContacts.find((x) => x.id === "201").fields.Mobile = "079 999 99 99"; TMX.kontaktOpen({ id: 201 }); });
+  await p.fill("#tmx-ko-fkt", "Leiterin Ausbildung"); n0 = await logLen(p); await speichern(p); lg = await logAb(p, n0);
+  const kNur = await feld(p, "CRMContacts", 201);
+  gleich("K20 Kontakt bearbeiten: nur das geänderte Feld geht an SharePoint", [lg.length, Object.keys(lg[0].body)], [1, ["Funktion"]]);
+  gleich("K21 Geburtstag, Mobile einer Kollegin und eine Adresse in alter Schreibweise bleiben stehen", [kNur.Geburtstag, kNur.Mobile, kNur.Email1, kNur.Funktion], ["1984-05-16T22:00:00Z", "079 999 99 99", "alt@x.ch; zwei@x.ch", "Leiterin Ausbildung"]);
+  await p.evaluate(() => TMX.kontaktOpen({ id: 201 })); n0 = await logLen(p); await speichern(p);
+  gleich("K22 Speichern ohne Änderung schickt nichts", (await logAb(p, n0)).length, 0);
+  // Anlegen in zwei Schritten: Der zweite Schritt scheitert einmal
+  const einmalFehler = () => p.evaluate(() => { const p0 = TMX.api.patch; TMX.api.patch = async () => { TMX.api.patch = p0; throw new Error("HTTP 429: zu viele Anfragen"); }; });
+  const nT = await anzahl(p, "CRMTasks");
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Oferte nachfassen"); await einmalFehler(); await p.click("#tmx-form-ok"); await ruhe(p);
+  ok("K23 Fehler im zweiten Schritt: Formular bleibt offen", /429/.test(await formFehler(p)));
+  await p.fill("#tmx-au-titel", "Offerte nachfassen"); await speichern(p);
+  gleich("K24 zweiter Versuch: kein Doppel, der korrigierte Titel ist gespeichert", [await anzahl(p, "CRMTasks"), (await letzter(p, "CRMTasks")).Title], [nT + 1, "Offerte nachfassen"]);
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Halb angelegt"); await p.fill("#tmx-au-due", heute); await einmalFehler(); await p.click("#tmx-form-ok"); await ruhe(p);
+  gleich("K25 nach dem Fehler steht der halbe Eintrag in SharePoint", await anzahl(p, "CRMTasks"), nT + 2);
+  await p.click('.tmx-modal-f .tmx-btn:has-text("Abbrechen")'); await p.waitForTimeout(400); await ruhe(p);
+  gleich("K26 Abbrechen entfernt den halben Eintrag wieder", [await anzahl(p, "CRMTasks"), /verworfen/.test(await meldung(p))], [nT + 1, true]);
+  // Aufgabe ohne Kontakt (Altbestand) lässt sich bearbeiten
+  const tOhne = await p.evaluate(() => { const id = String(9000 + TM_DEMO.db.CRMTasks.length); TM_DEMO.db.CRMTasks.push({ id, fields: { id, Title: "Ohne Kontakt", Status: "offen" } }); return Number(id); });
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  await p.evaluate((i) => TMX.aufgOpen({ id: i }), tOhne); await p.fill("#tmx-au-titel", "Ohne Kontakt, geändert"); await speichern(p);
+  gleich("K27 Aufgabe ohne Kontakt lässt sich speichern", [(await feld(p, "CRMTasks", tOhne)).Title, await formFehler(p)], ["Ohne Kontakt, geändert", ""]);
+  await p.evaluate((i) => { TM_DEMO.db.CRMTasks = TM_DEMO.db.CRMTasks.filter((x) => Number(x.id) !== i); }, tOhne);
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
 
   // Menü «Erfassen»
   await p.evaluate(() => TMX.go("uebersicht"));
@@ -375,8 +403,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => { TMX.go("planen"); TMX.calSel(2); });
   await p.click('.tmx-detail .tmx-btn.blue:has-text("Zusage bestätigen")'); await ruhe(p);
   gleich("G1 Zusage bestätigt", (await feld(p, "EinsaetzeTM", 2)).ZusageLeadTM, true);
-  await p.fill('.tmx-time input >> nth=0', "09:00"); await p.dispatchEvent('.tmx-time input >> nth=0', "change"); await ruhe(p);
-  await p.fill('.tmx-time input >> nth=1', "12:30"); await p.dispatchEvent('.tmx-time input >> nth=1', "change"); await ruhe(p);
+  await p.fill('.tmx-time input >> nth=0', "09:00"); await p.dispatchEvent('.tmx-time input >> nth=0', "blur"); await ruhe(p);
+  await p.fill('.tmx-time input >> nth=1', "12:30"); await p.dispatchEvent('.tmx-time input >> nth=1', "blur"); await ruhe(p);
   gleich("G2 Uhrzeit gespeichert", [(await feld(p, "EinsaetzeTM", 2)).BeginnTM, (await feld(p, "EinsaetzeTM", 2)).EndeTM], ["09:00", "12:30"]);
   await p.evaluate(() => TMX.zeit(2, "EndeTM", "08:00")); await p.waitForTimeout(150);
   gleich("G3 Ende vor Beginn wird abgewiesen", [(await feld(p, "EinsaetzeTM", 2)).EndeTM, /nicht nach dem Beginn/.test(await meldung(p))], ["12:30", true]);
@@ -475,6 +503,25 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.close();
 
   // ═══ B. SharePoint ohne die neuen Felder ══════════════════════════════
+  // Befunde aus der Durchsicht vor dem Go-Live
+  p = await oeffne("");
+  const b42 = await p.evaluate(async () => { const vor = TMX.abrStand(TMX.u.proj(42)), e = vor.e[0]; TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === e.id).fields.SpesenBerechnet = 84;
+    await ctrl.refresh(); const s = TMX.abrStand(TMX.u.proj(42)); return [s.betrag - vor.betrag, s.e.length === vor.e.length]; });
+  gleich("R1 «Bereit zur Abrechnung» enthält die Wegspesen wie die Abrechnung selbst", b42, [84, true]);
+  const rSid = await p.evaluate(() => { const id = "9100"; TM_DEMO.db.PlanElementeTM.push({ id, fields: { id, Title: "Fremder Schritt", ProjektId: 42, Art: "Arbeitspaket", Spur: "Präsenz", VerantwortlichId: 201, Beginn: "2026-11-30T23:00:00Z" } }); return 9100; });
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); n0 = await logLen(p); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+  gleich("R2 Planschritt unverändert speichern: nichts wird überschrieben", [(await logAb(p, n0)).length, (await feld(p, "PlanElementeTM", rSid)).VerantwortlichId, (await feld(p, "PlanElementeTM", rSid)).Spur], [0, 201, "Präsenz"]);
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); await p.check("#tmx-s-fertig"); n0 = await logLen(p); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p); lg = await logAb(p, n0);
+  gleich("R3 Planschritt abschliessen schickt nur dieses Feld", [lg.length, Object.keys(lg[0].body)], [1, ["AbgeschlossenAm"]]);
+  await p.evaluate(() => { TM_DEMO.db.EinsaetzeTM.find((x) => x.id === "4").fields.ZusageLeadTM = true; }); await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  const lead4 = (await feld(p, "EinsaetzeTM", 4)).PersonLookupId0LookupId;
+  await p.evaluate((l) => tmApi.patchLookups("EinsaetzeTM", 4, { PersonLookupId0: Number(l) }), lead4);
+  ok("R4 dieselbe Person nochmals gespeichert: die Zusage bleibt", (await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM === true);
+  await p.evaluate((l) => tmApi.patchLookups("EinsaetzeTM", 4, { PersonLookupId0: Number(l) === 103 ? 102 : 103 }), lead4);
+  ok("R5 andere Person im Formular der bestehenden App: die Zusage fällt auf «geplant» zurück", !(await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM);
+  await p.close();
+
   console.log("B. Ohne die neuen Felder (Zustand vor den Anpassungen in SharePoint)");
   p = await oeffne("?felder=aus");
   gleich("L1 neue Teile sind aus, «ohne Referent» bleibt möglich", await p.evaluate(() => TMX.feat), { zeiten: false, zusagen: false, notizProjekte: false, richtwert: false, aufgaben: false, plan: false, leadOffen: true });

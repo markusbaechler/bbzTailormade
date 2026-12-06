@@ -11,9 +11,11 @@ const anz = (n, eins, viele) => n + " " + (n === 1 ? eins : viele);
 // Einsätze mit Referent, die vorbei oder ausdrücklich «zur Abrechnung» markiert sind, und verrechenbarer Aufwand.
 X.abrStand = (p) => { const t = U.today();
   const es = (p.einsaetze || []).filter((e) => e.einsatzStatus !== "abgesagt" && OFFEN.includes(e.abrechnung) && e.personLookupId);
-  const e = es.filter((x) => h.toDateInput(x.datum) < t || x.abrechnung === "zur Abrechnung"), spaeter = es.filter((x) => !e.includes(x));
+  // Ein Einsatz ohne Datum gilt nicht als vorbei. Der Betrag enthält wie die Abrechnung selbst die Wegspesen.
+  const vorbei = (x) => { const d = h.toDateInput(x.datum); return !!d && d < t; }, mitSpesen = (x) => (x.totalBetrag || 0) + (x.spesenBerechnet || 0);
+  const e = es.filter((x) => vorbei(x) || x.abrechnung === "zur Abrechnung"), spaeter = es.filter((x) => !e.includes(x));
   const ks = p.konzeintraege || [], k = ks.filter((x) => x.verrechenbar === "verrechenbar" && OFFEN.includes(x.abrechnung));
-  return { e, k, klaer: ks.filter((x) => x.verrechenbar === "Klärung nötig").length, betrag: sum(e, (x) => x.totalBetrag) + sum(k, (x) => x.anzeigeBetrag), spaeter: sum(spaeter, (x) => x.totalBetrag) };
+  return { e, k, klaer: ks.filter((x) => x.verrechenbar === "Klärung nötig").length, betrag: sum(e, mitSpesen) + sum(k, (x) => x.anzeigeBetrag), spaeter: sum(spaeter, mitSpesen) };
 };
 // Öffnet die bestehende Seite «Abrechnung erstellen» für ein Projekt. Angekreuzt ist genau, was hier als bereit gezählt wurde.
 X.abrStart = (pid) => { const p = U.proj(pid), s = p ? X.abrStand(p) : { e: [], k: [] };

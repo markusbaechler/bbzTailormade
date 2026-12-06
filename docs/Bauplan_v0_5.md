@@ -1,6 +1,6 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 6. Dezember 2026, ergänzt nach dem dritten Klicktest | ersetzt Bauplan 0.4**
+**Stand 6. Dezember 2026, ergänzt nach der Durchsicht vor dem Go-Live | ersetzt Bauplan 0.4**
 **Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
 
 ## Begriffe
@@ -110,6 +110,39 @@ Die Zahl «Noch nicht abgerechnet» in der Auswertung gilt für den gewählten Z
 
 **Annahme zum Projektplan.** Das genannte Projekt war in der Prüfumgebung nicht einsehbar. Nachgestellt wurde ein Projekt mit 44 Einsätzen über 15 Monate: Der alte Plan zeigte dafür 44 Zeilen und abgeschnittene Monatsnamen. Ob das der gemeinte Mangel ist, zeigt der nächste Klicktest.
 
+### Durchsicht vor dem Go-Live (6. Dezember 2026)
+
+Die neuen Felder und Listen sind seit dem 6. Dezember 2026 in SharePoint angelegt (Protokoll von ChatGPT, alle 24 Spalten mit Typ bestätigt).
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| Projektliste: Ein Klick auf die Firma soll das Projekt öffnen | Die ganze Zeile öffnet das Projekt, auch der Firmenname. Zur Firma führt der Firmenname im Projektkopf |
+
+Zwei unabhängige Durchsichten des Programms und ein Abgleich mit der CRM-App haben Fehler gezeigt, die erst beim Speichern auf echten Daten aufgefallen wären. Behoben sind:
+
+| Fehler | Jetzt |
+|---|---|
+| Zuteilen oder Entfernen eines Referenten meldete Erfolg, auch wenn SharePoint das Feld abgelehnt hatte | Die Ablehnung wird erkannt und als Fehler gezeigt |
+| Formulare für Firma, Kontakt, Aktivität, Aufgabe und Planschritt schickten beim Bearbeiten alle Felder | Geschickt wird nur, was geändert wurde. Die Änderung einer Kollegin in einem anderen Feld bleibt stehen, ein Datum wird nicht neu geschrieben |
+| Planschritt: «Verantwortlich» und «Spur» wurden beim Speichern überschrieben, wenn der Wert in der Auswahl fehlte | Der gespeicherte Wert bleibt wählbar |
+| Scheiterte das Anlegen im zweiten Schritt, gingen ein korrigierter Titel oder Kontakt verloren. Nach «Abbrechen» blieb ein halber Eintrag zurück | Der zweite Versuch schickt Titel und Bezug mit. «Abbrechen» entfernt den halben Eintrag |
+| «Bereit zur Abrechnung» zeigte den Betrag ohne Wegspesen | Der Betrag enthält die Wegspesen wie die Abrechnung selbst |
+| Auswertung liess Einsätze «abgesagt mit Kostenfolge» weg, die Abrechnung verrechnet sie | Die Auswertung zählt den Betrag mit |
+| Uhrzeit: Gespeichert wurde bei jeder getippten Ziffer | Gespeichert wird beim Verlassen des Feldes |
+| Wechselte die Person im Formular «Einsatz», blieb die Zusage der alten Person stehen | Die Zusage fällt auf «geplant» zurück |
+| Aktivität oder Aufgabe ohne Kontakt (Altbestand) liess sich nicht speichern. Eine E-Mail-Adresse in alter Schreibweise sperrte den ganzen Kontakt | Beides lässt sich speichern |
+| Doppelklick auf «Speichern» legte einen Planschritt zweimal an | gesperrt |
+
+**Bekannt und nicht behoben**
+
+| Punkt | Einordnung |
+|---|---|
+| Mehrtägiger Einsatz steht im Kalender nur am ersten Tag | Braucht eine Regel des Auftraggebers: Zählen die Folgetage als Kalendertage oder als Arbeitstage? |
+| Auswertung: Der Balken «Konzeption» vergleicht die Stunden des gewählten Zeitraums mit dem Rahmen des ganzen Projekts | Anzeige kann zu günstig aussehen |
+| Vergangene Einsätze ohne Referent zählen in der Auswertung als Umsatz und fehlen in «Abzurechnen» ohne Hinweis | Anzeige |
+| Wird ein Projekt gelöscht, bleiben seine Pendenzen und Planschritte in SharePoint | Anzeige in der Übersicht unter «Alle» |
+| Ein Datum, das direkt in SharePoint eingetippt wurde, zeigt die App einen Tag früher | Gilt heute schon für die TM-App und die CRM-App |
+
 ## 3. Umfang und Schalter
 
 | Teil | Braucht in SharePoint | Ohne diese Felder |
@@ -216,7 +249,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem dritten Klicktest: 274 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
+Stand 6. Dezember 2026, nach der Durchsicht vor dem Go-Live: 288 Prüfungen bestanden.
 
 **Nicht geprüft**
 
@@ -226,6 +259,8 @@ Stand 6. Dezember 2026, nach dem dritten Klicktest: 274 Prüfungen bestanden, au
 | Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
 | Erzeugen des Abrechnungs-PDF | Die dafür nötige Bibliothek war in der Prüfumgebung nicht erreichbar |
 | Andere Browser als Chromium | nicht ausgeführt |
+| Uhrzeit von Hand eintippen | In der Prüfumgebung nur nachgestellt. Im Klicktest in Chrome oder Edge prüfen |
+| Der Weg vom Pilot zur produktiven App (Schritt 5) | Noch nicht gebaut und nicht geprobt |
 | Projektplan mit den echten Daten eines grossen Projekts | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit nachgestellten 44 Einsätzen |
 
 ## 9. Nächste Schritte
@@ -233,7 +268,7 @@ Stand 6. Dezember 2026, nach dem dritten Klicktest: 274 Prüfungen bestanden, au
 | Nr. | Schritt | Wer |
 |---|---|---|
 | 1 | Vierter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
-| 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
+| 2 | Neue Felder gemäss Auftrag anlegen (erledigt am 6. Dezember 2026) | ChatGPT mit dem Auftraggeber |
 | 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
 | 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |
 | 5 | Nach Freigabe: Pilot wird zur produktiven App | Claude Code |

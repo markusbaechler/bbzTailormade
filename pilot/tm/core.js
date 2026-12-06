@@ -24,14 +24,19 @@ const api = X.api = {
   // «merk» behält die Nummer des angelegten Eintrags, damit ein zweiter Versuch kein Doppel erzeugt.
   async create(list, title, lookups, f, merk) {
     sperre();
-    let id = merk && merk.id;
-    if (!id) {
+    let id = merk && merk.id; const neu = !id;
+    if (neu) {
       const c = await A.req((await base(list)) + "/items", { method: "POST", body: JSON.stringify({ fields: Object.assign({ Title: title }, lookups || {}) }) });
       id = Number(c && (c.id || (c.fields && c.fields.id)));
       if (!id) throw new Error("SharePoint hat keine Nummer für den neuen Eintrag geliefert.");
-      if (merk) merk.id = id;
+      if (merk) { merk.id = id; merk.list = list; merk.halb = true; }
     }
-    if (f && Object.keys(f).length) await api.patch(list, id, f);
+    // Zweiter Versuch: Titel und Bezug mitschicken, falls sie im Formular inzwischen korrigiert wurden
+    const rest = neu ? (f || {}) : Object.assign({ Title: title }, lookups || {}, f || {});
+    try { if (Object.keys(rest).length) await api.patch(list, id, rest); }
+    // Ohne Formular, das den zweiten Versuch übernimmt, bleibt kein halber Eintrag zurück
+    catch (e) { if (neu && !merk) await A.deleteItem(list, id).catch(() => {}); throw e; }
+    if (merk) merk.halb = false;
     return id;
   },
   async del(list, id) { sperre(); return A.deleteItem(list, id); },
@@ -48,6 +53,13 @@ const api = X.api = {
   },
   async patchGeprueft(list, id, erwartet, f) { await api.pruefe(list, id, erwartet); return api.patch(list, id, f); }
 };
+// Wechselt die Person eines Einsatzes, gilt ihre Zusage nicht für die neue Person. Das Formular der bestehenden App kennt die Zusage nicht.
+const lookups0 = A.patchLookups.bind(A);
+A.patchLookups = async (list, id, vals) => { const r0 = list === L.einsaetze && X.feat.zusagen ? (state.data.einsaetze || []).find((x) => Number(x.id) === Number(id)) : null, res = await lookups0(list, id, vals);
+  if (r0) { const z = {}, neuP = (w, r) => w in vals && vals[w] != null && String(Number(vals[w]) || "") !== String(Number(r0[r]) || "");
+    if (neuP(FN.person_w, FN.person_r) && U.ja(r0.ZusageLeadTM)) z.ZusageLeadTM = false; if (neuP(FN.coPerson_w, FN.coPerson_r) && U.ja(r0.ZusageCoLeadTM)) z.ZusageCoLeadTM = false;
+    if (Object.keys(z).length) await api.patch(list, id, z); }
+  return res; };
 // Im Pilot speichert auch die bestehende App nichts. Die zweite Sperre sitzt in schutz.js (fetch).
 if (C.nurLesen) ["post", "patch", "patchLookups", "deleteItem"].forEach((k) => { A[k] = async () => sperre(); });
 
@@ -173,7 +185,8 @@ X.reload = async (text) => { await ctrl.refresh(); if (text) X.msg(text); };
 X.run = async (fn, text) => {
   if (X.laeuft) return false; X.laeuft = true;
   try { await fn(); await X.reload(text); return true; }
-  catch (e) { if (e instanceof Konflikt) await X.reload().catch(() => {}); X.msg(e.message || "Fehler beim Speichern.", "error"); return false; }
+  catch (e) { if (e instanceof Konflikt) await X.reload().catch(() => {}); else ctrl.render(); // ein angeklicktes Häkchen darf nicht stehen bleiben, wenn nichts gespeichert ist
+    X.msg(e.message || "Fehler beim Speichern.", "error"); return false; }
   finally { X.laeuft = false; }
 };
 
@@ -194,7 +207,10 @@ ctrl.render = function () {
 };
 X.go = (r) => ctrl.navigate(r);
 X.modal = (html) => ui.renderModal(html);
-X.close = () => { X.form = null; X.step = null; ui.closeModal(); };
+// Wird ein Formular geschlossen, dessen Eintrag erst zur Hälfte angelegt ist (nur der Titel), wird dieser Rest wieder entfernt.
+X.close = () => { const st = X.form || X.step, m = st && st.merk; X.form = null; X.step = null; ui.closeModal();
+  if (m && m.id && m.halb) { m.halb = false; api.del(m.list, m.id).then(() => X.reload("Der unvollständig gespeicherte Eintrag wurde verworfen."),
+    () => X.reload().catch(() => {}).then(() => X.msg("Ein Eintrag wurde nur teilweise gespeichert. Bitte in der Liste öffnen und ergänzen oder löschen.", "error"))); } };
 X.sel = (name, id, opts) => '<select class="tmx-in" id="' + name + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(id == null ? "" : id) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
 
 X.init = async () => {
