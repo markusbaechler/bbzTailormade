@@ -20,39 +20,71 @@ X.richtwert = (pid) => { if (!X.feat.richtwert) return null; const r = U.projRaw
   return (n == null || u == null) ? { v: null, text: "Angabe zu den Kurstagen fehlt" } : { v: 3 * Number(n) + Number(u), text: "3 × " + n + " neu + 1 × " + u + " aktualisiert" }; };
 
 // ── Plan ──────────────────────────────────────────────────────────────
+// Zeitachse mit fester Mindestbreite je Monat und einer Zeile je Spur (nicht je Eintrag). So bleibt der Plan auch bei
+// vielen Einsätzen über mehr als ein Jahr lesbar; lange Projekte lassen sich seitlich schieben.
+const MW = 110, MWMAX = 320, MMIN = 4, ZH = 28, RAND = 8; // Breite eines Monats (kleinste, grösste), kleinste Anzahl Monate, Höhe einer Zeile
+const tagN = (a, b) => Math.round((b - a) / 86400000);
+const PLATZ = 60; // Rand zwischen Projektseite und Zeitachse (Seitenrand und Rahmen der Karte)
+const kurz = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+// Breite einer Beschriftung in Pixeln, gemessen in der Schrift der Zeitachse (mit etwas Reserve). Ohne Messung: grosszügig geschätzt.
+let stift = null;
+const textB = (text) => { try { if (!stift) { stift = document.createElement("canvas").getContext("2d"); } stift.font = '600 12.5px Figtree, "Segoe UI", system-ui, sans-serif'; return stift.measureText(text).width * 1.08 + 4; } catch (e) { return text.length * 8; } };
+// Einträge einer Spur auf so wenige Zeilen verteilen, dass sich nichts überdeckt (von/bis in Tagen ab Beginn der Achse)
+const packen = (its) => { const ende = []; its.sort((x, y) => x.von - y.von).forEach((it) => { let z = ende.findIndex((e) => e <= it.von); if (z < 0) z = ende.length; ende[z] = it.bis; it.z = z; }); return Math.max(1, ende.length); };
 const plan = (p) => {
-  const t = U.today(), ss = steps(p.id), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
-  let ds = [t].concat(es.map((x) => x.d)); ss.forEach((s) => { [s.Beginn, s.Ende, s.AntwortZugesagtAm].forEach((d) => { if (d) ds.push(d); }); }); ds.sort();
-  const a = U.pd(ds[0]), z = U.pd(ds[ds.length - 1]), start = new Date(a.getFullYear(), a.getMonth(), 1), end = new Date(z.getFullYear(), z.getMonth() + 1, 0), total = Math.round((end - start) / 86400000) + 1;
-  const pos = (d) => Math.round((U.pd(d) - start) / 86400000), pct = (n) => (Math.round(n / total * 1000) / 10) + "%";
-  let axis = ""; for (let m = new Date(start); m <= end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) axis += '<span style="flex:' + new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate() + ' 1 0px">' + U.monat(m.getMonth()) + " " + m.getFullYear() + "</span>";
-  const now = '<i style="left:' + pct(pos(t) + 0.5) + '"></i>';
-  const row = (left, mark) => '<div class="tmx-plan-row"><div class="tmx-plan-l">' + left + '</div><div class="tmx-plan-t">' + now + mark + "</div></div>";
-  const groups = SPUREN.map((spur) => {
-    let rows = ss.filter((s) => s.Spur === spur).sort((x, y) => (x.Beginn || "9") < (y.Beginn || "9") ? -1 : 1).map((s) => {
-      const gate = s.Art === "Gate", done = !!s.AbgeschlossenAm, ts = tasks(p.id).filter((k) => k.PlanElementId === s.id && k.Status === "offen");
-      const zeit = gate ? (s.Beginn ? "Ziel " + U.dm(s.Beginn) : "ohne Datum") : (s.Beginn ? U.dm(s.Beginn) + (s.Ende ? " bis " + U.dm(s.Ende) : "") : "ohne Datum");
-      const w = [s.WartetAufText ? "Wartet auf: " + s.WartetAufText : "", s.AntwortZugesagtAm ? "Antwort zugesagt bis " + U.dm(s.AntwortZugesagtAm) : ""].filter(Boolean).join(" · ");
-      const left = '<button onclick="TMX.stepOpen(' + s.id + ')">' + esc(s.Title) + "</button><small>" + esc([s.Art, s.VerantwortlichId ? U.name(s.VerantwortlichId) : "", zeit].filter(Boolean).join(" · ")) + " " + (done ? '<span class="tmx-z ok">erledigt</span>' : '<span class="tmx-z blue">offen</span>') + "</small>" +
-        (w ? '<small class="wait">' + esc(w) + "</small>" : "") + ts.map((k) => '<small class="task">Aufgabe: ' + esc(k.Title) + " (" + esc(U.name(k.ZustaendigId) || "niemand zugeteilt") + (k.FaelligAm ? ", fällig " + U.dm(k.FaelligAm) : "") + ")</small>").join("");
-      const mark = !s.Beginn ? "<em>ohne Datum</em>" : gate ? '<span class="gate' + (done ? " done" : "") + '" style="left:' + pct(pos(s.Beginn) + 0.5) + '"></span>'
-        : '<span class="bar' + (done ? " done" : "") + '" style="left:' + pct(pos(s.Beginn)) + ";width:" + pct((s.Ende ? pos(s.Ende) - pos(s.Beginn) : 0) + 1) + '"></span>';
-      return row(left, mark);
-    });
-    if (spur === "Präsenz") rows = rows.concat(es.map((x) => { const past = x.d < t;
-      return row('<button onclick="TMX.calJump(' + x.id + ",'" + x.d + '\')">Durchführung am ' + U.dm(x.d) + (x.e.title ? " · " + esc(x.e.title) : "") + "</button><small>" + esc([U.umfang(x.e), [x.lead, x.co].filter(Boolean).map(U.name).join(" und "), x.e.ort].filter(Boolean).join(" · ")) + " " +
-        (!x.lead ? '<span class="tmx-z red">Referent offen</span>' : past ? '<span class="tmx-z gray">durchgeführt</span>' : U.eStatus(x)) + "</small>", '<span class="dot' + (!x.lead ? " open" : past ? " done" : "") + '" style="left:' + pct(pos(x.d) + 0.5) + '"></span>'); }));
-    return rows.length ? '<div class="tmx-plan-g">' + spur + "</div>" + rows.join("") : "";
-  }).join("");
-  const mit = X.feat.plan;
+  const t = U.today(), mit = X.feat.plan, ss = steps(p.id), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
+  const mitD = ss.filter((s) => s.Beginn), ohneD = ss.filter((s) => !s.Beginn), fertig = (s) => !!s.AbgeschlossenAm;
+  const ds = es.map((x) => x.d); mitD.forEach((s) => { [s.Beginn, s.Ende, s.AntwortZugesagtAm].forEach((d) => { if (d) ds.push(d); }); }); ds.sort();
+  // Heute gehört auf die Achse, solange das Projekt läuft oder nahe ist. Bei lange abgeschlossenen Projekten würde es die Achse nur strecken.
+  const nah = !ds.length || (t >= U.add(ds[0], -100) && t <= U.add(ds[ds.length - 1], 100)), d0 = U.pd(nah && (!ds.length || t < ds[0]) ? t : ds[0]), d1 = U.pd(nah && (!ds.length || t > ds[ds.length - 1]) ? t : ds[ds.length - 1]);
+  const start = new Date(d0.getFullYear(), d0.getMonth(), 1), pos = (d) => tagN(start, U.pd(d));
+  const spuren = SPUREN.concat([...new Set(ss.map((s) => s.Spur))].filter((x) => x && !SPUREN.includes(x)));
+  const zeitS = (s) => s.Art === "Gate" ? "Ziel " + U.dm(s.Beginn) : U.dm(s.Beginn) + (s.Ende ? " bis " + U.dm(s.Ende) : "");
+  const wartet = (s) => !fertig(s) && (s.WartetAufText || s.AntwortZugesagtAm);
+  const legen = (px) => spuren.map((spur) => {
+    const its = mitD.filter((s) => (s.Spur || "Individuell") === spur).map((s) => { const g = s.Art === "Gate", v = pos(s.Beginn), n = g ? 0 : (s.Ende ? Math.max(0, pos(s.Ende) - v) : 0) + 1, text = (wartet(s) ? "⏳ " : "") + kurz(s.Title, 36);
+      return { s, g, v, n, text, von: v - (g ? 9 / px : 0), bis: v + n + ((g ? 9 : 6) + 8 + textB(text)) / px }; });
+    const pr = spur !== "Präsenz" ? [] : es.map((x) => ({ x, v: pos(x.d), von: pos(x.d) + 0.5 - 12.5 / px, bis: pos(x.d) + 0.5 + 12.5 / px }));
+    return { spur, its, pr, n: its.length || pr.length ? packen(its.concat(pr)) : 0 }; }).filter((z) => z.n);
+  // Die Achse endet am Monatsende, zeigt mindestens vier Monate und reicht so weit, dass auch die letzte Beschriftung Platz hat
+  let ende = new Date(d1.getFullYear(), d1.getMonth() + 1, 0); const brauch = Math.max(0, ...legen(MW / 30.4).flatMap((z) => z.its.map((i) => i.bis))), monate = [];
+  while (tagN(start, ende) + 1 < brauch || (ende.getFullYear() - start.getFullYear()) * 12 + ende.getMonth() - start.getMonth() + 1 < MMIN) ende = new Date(ende.getFullYear(), ende.getMonth() + 2, 0);
+  for (let m = new Date(start); m <= ende; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) monate.push(m);
+  // Breite je Monat: so, dass ein kurzes Projekt die Karte füllt. Die Breite ist fest, damit Verteilung und Darstellung übereinstimmen.
+  const seite = document.querySelector(".pd-main"), lw = window.innerWidth < 900 ? 124 : 150, mw = Math.max(MW, Math.min(MWMAX, Math.floor(((seite ? seite.clientWidth : 0) - PLATZ - lw) / monate.length)));
+  const total = tagN(start, ende) + 1, pct = (n) => (Math.round(n / total * 10000) / 100) + "%", zeilen = legen(mw * monate.length / total);
+  const tm = t.slice(0, 7), achse = monate.map((m, i) => '<span class="' + (U.iso(m).slice(0, 7) === tm ? "jetzt" : "") + '" style="flex:' + new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate() + ' 1 0px">' + U.monat(m.getMonth()).slice(0, 3) + (i === 0 || m.getMonth() === 0 ? " " + m.getFullYear() : "") + "</span>").join("");
+  const netz = monate.slice(1).map((m) => '<i style="left:' + pct(tagN(start, m)) + '"></i>').join("") + (nah ? '<i class="heute" style="left:' + pct(pos(t) + 0.5) + '"></i>' : "");
+  const schritt = (it) => { const s = it.s, tip = [s.Title, s.Art, zeitS(s), s.VerantwortlichId ? U.name(s.VerantwortlichId) : "", fertig(s) ? "erledigt" : "offen", s.WartetAufText ? "Wartet auf: " + s.WartetAufText : "", s.AntwortZugesagtAm ? "Antwort zugesagt bis " + U.dm(s.AntwortZugesagtAm) : ""].filter(Boolean).join(" · ");
+    return '<button class="tmx-g-s' + (it.g ? " gate" : "") + (fertig(s) ? " done" : "") + '" style="left:' + pct(it.v + (it.g ? 0.5 : 0)) + ";top:" + (RAND + it.z * ZH) + 'px" onclick="TMX.stepOpen(' + s.id + ')" title="' + esc(tip) + '">' +
+      (it.g ? '<i class="raute"></i>' : '<i class="bar" style="width:' + (Math.round(it.n / total * 10000) / 100) + 'cqw"></i>') + "<span>" + esc(it.text) + "</span></button>"; };
+  const einsatz = (it) => { const x = it.x, past = x.d < t, wer = [x.lead, x.co].filter(Boolean).map(U.name).join(" und "), tip = [U.wt(x.d) + ", " + U.dmy(x.d), x.e.title, U.umfang(x.e), wer || "Referent offen", x.e.ort, past ? "durchgeführt" : "geplant"].filter(Boolean).join(" · ");
+    return '<button class="tmx-g-e' + (!x.lead ? " open" : past ? " done" : "") + '" style="left:' + pct(it.v + 0.5) + ";top:" + (RAND + it.z * ZH) + 'px" onclick="TMX.calJump(' + x.id + ",'" + x.d + '\')" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + U.pd(x.d).getDate() + "</button>"; };
+  const anz = (z) => z.spur === "Präsenz" ? z.pr.length + (z.pr.length === 1 ? " Einsatz" : " Einsätze") : z.its.length + (z.its.length === 1 ? " Schritt" : " Schritte");
+  const bahn = zeilen.map((z) => '<div class="tmx-g-row" data-spur="' + esc(z.spur) + '"><div class="tmx-g-l"><b>' + esc(z.spur) + "</b><small>" + anz(z) + '</small></div><div class="tmx-g-t" style="height:' + (2 * RAND + z.n * ZH - 4) + 'px">' + z.its.map(schritt).join("") + z.pr.map(einsatz).join("") + "</div></div>").join("");
+  // Kurzfassung in Worten: wie viele Einsätze, von wann bis wann, was noch fehlt
+  const durch = es.filter((x) => x.d < t).length, offenE = es.filter((x) => !x.lead && x.d >= t).length;
+  const kopf = es.length ? [es.length + (es.length === 1 ? " Einsatz" : " Einsätze") + (es.length > 1 ? " vom " + U.dmy(es[0].d) + " bis " + U.dmy(es[es.length - 1].d) : " am " + U.dmy(es[0].d)), durch + " durchgeführt", offenE ? offenE + " noch ohne Referent" : ""].filter(Boolean).join(" · ") : "";
+  const warten = ss.filter(wartet).map((s) => { const spaet = s.AntwortZugesagtAm && s.AntwortZugesagtAm < t;
+    return '<button class="tmx-g-w' + (spaet ? " spaet" : "") + '" onclick="TMX.stepOpen(' + s.id + ')"><b>' + esc(s.Title) + "</b><span>" + esc([s.WartetAufText ? "wartet auf: " + s.WartetAufText : "", s.AntwortZugesagtAm ? "Antwort zugesagt bis " + U.dm(s.AntwortZugesagtAm) + (spaet ? " (überfällig)" : "") : ""].filter(Boolean).join(" · ")) + "</span></button>"; }).join("");
+  const sym = (cls, text) => "<span>" + cls + text + "</span>";
   return '<div class="tmx-tab"><div class="tmx-box" id="tmx-pp"><div class="tmx-box-h"><b>Projektplan</b>' + (mit ? '<div class="tmx-btns"><button class="tmx-btn blue" onclick="TMX.muster(' + p.id + ')">Muster übernehmen</button><button class="tmx-btn blue" onclick="TMX.stepOpen(null,' + p.id + ')">+ Schritt</button></div>' : "") + "</div>" +
     (!mit ? fehlt("Der Plan zeigt zurzeit die Einsätze dieses Projekts. Eigene Schritte wie Auftragsklärung, Konzeption oder Transfer lassen sich erfassen, sobald die Liste «" + L.plan + "» in SharePoint angelegt ist.")
       : ss.length ? "" : '<div class="tmx-hint" style="padding:0 0 10px">Dieses Projekt hat noch keinen Plan und ist trotzdem voll nutzbar. «Muster übernehmen» legt die üblichen Schritte an. Einsätze erscheinen von selbst unter «Präsenz».</div>') +
-    (!mit && !es.length ? '<div class="tmx-hint" style="padding:0">Noch kein Einsatz geplant.</div></div></div>' : "") +
-    (!mit && !es.length ? "" : '<div style="overflow-x:auto"><div class="tmx-plan"><div class="tmx-plan-row" style="border:none"><div class="tmx-plan-l"><small>Schritt</small></div><div class="tmx-plan-axis">' + axis + "</div></div>" + groups + "</div></div>" +
-    '<div class="tmx-legend">' + (mit ? '<span><span style="width:24px;height:10px;border-radius:3px;background:#185FA5"></span>Arbeitspaket</span><span><span style="width:10px;height:10px;transform:rotate(45deg);background:#185FA5"></span>Gate</span>' : "") +
-    '<span><span style="width:10px;height:10px;border-radius:50%;background:#185FA5"></span>Durchführung, kommt aus den Einsätzen</span><span><span style="width:2px;height:12px;background:#A32D2D"></span>heute</span></div></div></div>');
+    (kopf ? '<div class="tmx-g-kurz">' + kopf + "</div>" : "") +
+    (!zeilen.length ? (es.length || ss.length ? "" : '<div class="tmx-hint" style="padding:0">Noch kein Einsatz geplant.</div>')
+      : '<div class="tmx-gantt" tabindex="0" role="group" aria-label="Zeitachse des Projekts, seitlich verschiebbar" style="--lw:' + lw + 'px"><div class="tmx-g-in" style="width:' + (lw + mw * monate.length) + 'px"><div class="tmx-g-row kopf"><div class="tmx-g-l"><small>' + monate.length + ' Monate</small></div><div class="tmx-g-ax">' + achse + "</div></div>" +
+        '<div class="tmx-g-bahnen"><div class="tmx-g-netz">' + netz + "</div>" + bahn + "</div></div></div>" +
+        '<div class="tmx-legend">' + (mit ? sym('<i class="l-bar"></i>', "Arbeitspaket") + sym('<i class="l-raute"></i>', "Gate") : "") + sym('<i class="l-e">8</i>', "Einsatz geplant (Zahl = Tag im Monat)") + sym('<i class="l-e done">8</i>', "durchgeführt") + sym('<i class="l-e open">8</i>', "Referent offen") + (nah ? sym('<i class="l-heute"></i>', "heute") : "") + "</div>") +
+    (ohneD.length ? '<div class="tmx-g-ohne"><span>Noch ohne Datum:</span>' + ohneD.map((s) => '<button class="tmx-z ' + (fertig(s) ? "ok" : "blue") + ' tmx-ptag" onclick="TMX.stepOpen(' + s.id + ')" title="' + esc([s.Spur, s.Art, fertig(s) ? "erledigt" : "offen"].filter(Boolean).join(" · ")) + '">' + esc(s.Title) + "</button>").join("") + "</div>" : "") +
+    (warten ? '<div class="tmx-g-warten"><small>Wartet auf Antwort</small>' + warten + "</div>" : "") + "</div></div>";
 };
+// Nach dem Zeichnen: die Achse so schieben, dass heute sichtbar ist. Wer selbst geschoben hat, bleibt dort.
+X.planZeig = () => { const g = document.querySelector(".tmx-gantt"); if (!g) return; const pid = state.selection.projektId, heute = g.querySelector(".tmx-g-netz .heute"), lw = g.querySelector(".tmx-g-l").offsetWidth;
+  if (X.planOrt && X.planOrt.pid === pid) g.scrollLeft = X.planOrt.x;
+  else if (heute) g.scrollLeft = Math.max(0, heute.getBoundingClientRect().left - g.getBoundingClientRect().left + g.scrollLeft - lw - (g.clientWidth - lw) * 0.3);
+  else if (g.querySelector(".tmx-g-e.done")) g.scrollLeft = g.scrollWidth;
+  g.onscroll = () => { X.planOrt = { pid, x: g.scrollLeft }; }; };
 X.muster = (pid) => { const neu = MUSTER.filter((m) => !steps(pid).some((s) => s.VorlageSchluessel === pid + ":" + m[2]));
   if (!neu.length) return X.msg("Alle Musterschritte sind schon vorhanden. Nichts wurde verdoppelt.", "info");
   X.run(async () => { for (const m of neu) await X.api.create(L.plan, m[3], null, { ProjektId: pid, VorlageSchluessel: pid + ":" + m[2], Spur: m[0], Art: m[1] }, {}); },
@@ -179,5 +211,6 @@ X.after.push(() => {
   if (X.pdTab && TABS[X.pdTab]) { wrap.querySelectorAll(".pd-tab[data-tab]").forEach((b) => b.classList.remove("active")); const box = wrap.nextElementSibling; if (box) box.innerHTML = TABS[X.pdTab](p); }
   // In den neuen Reitern scrollt die ganze Projektseite. So bleibt auch in niedrigen Fenstern und auf dem Telefon Platz für den Inhalt.
   const main = wrap.closest(".pd-main"); if (main) main.classList.toggle("tmx-frei", !!(X.pdTab && TABS[X.pdTab]));
+  X.planZeig();
 });
 })();

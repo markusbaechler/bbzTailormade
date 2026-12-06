@@ -39,9 +39,9 @@ X.views.auswertung = () => {
       '<td class="num">' + chf0(r.abg) + '</td><td class="num">' + chf0(r.off) + "</td></tr>"; }).join("");
   ui.render('<div class="tmx-dash tmx-seite"><div class="tmx-dash-in">' +
     '<div class="tmx-leiste"><label class="tmx-zr"><span>Zeitraum</span><select class="tmx-in" id="tmx-aw-zeit" onchange="TMX.awSet(\'periode\', this.value)">' + opt("auto", "Standard (" + X.zeitraum("auto").label + ")") + opt("halb", "Letzte sechs Monate") + opt("jahr", "Kalenderjahr " + new Date().getFullYear()) + opt("alles", "Alle Einträge") + "</select></label></div>" +
-    '<section class="tmx-stat wide tmx-umsatz"><span class="tmx-stat-l">Umsatz der aktiven Projekte · ' + esc(z.label) + '</span><span class="tmx-stat-v">' + chf0(total) + "</span>" +
+    '<section class="tmx-stat wide tmx-umsatz"><div class="u-l"><span class="tmx-stat-l">Umsatz der aktiven Projekte · ' + esc(z.label) + '</span><span class="tmx-stat-v">' + chf0(total) + '</span></div><div class="u-r">' +
       (total > 0 ? '<div class="tmx-split" role="img" aria-label="Umsatz nach Stand der Abrechnung">' + teil(abg, "s1", "Abgerechnet") + teil(offDone, "s2", "Durchgeführt, noch nicht abgerechnet") + teil(geplant, "s0", "Geplant") + "</div>" : "") +
-      '<div class="tmx-legs">' + leg("s1", "Abgerechnet", abg) + leg("s2", "Durchgeführt, noch nicht abgerechnet", offDone) + leg("s0", "Geplant", geplant) + "</div></section>" +
+      '<div class="tmx-legs">' + leg("s1", "Abgerechnet", abg) + leg("s2", "Durchgeführt, noch nicht abgerechnet", offDone) + leg("s0", "Geplant", geplant) + "</div></div></section>" +
     '<section class="tmx-dcard flush"><div class="tmx-dcard-h"><b>Je Projekt <span class="cnt">' + rows.length + '</span></b><span class="tmx-dnote">' + esc(z.label) + '</span></div><div class="tmx-dcard-b">' +
       (rows.length ? '<div class="tmx-tscroll"><table class="tmx-table tmx-awtab"><thead><tr><th>Projekt</th><th>Einsätze</th><th>Konzeption</th><th class="num">Abgerechnet</th><th class="num">Noch nicht abgerechnet</th></tr></thead><tbody>' + tabelle + "</tbody></table></div>"
         : '<div class="tmx-hint" style="padding:6px 20px 14px">Kein aktives Projekt.</div>') + "</div></section></div></div>");

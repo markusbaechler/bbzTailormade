@@ -1,6 +1,6 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 5. Dezember 2026, ergänzt nach dem ersten Klicktest | ersetzt Bauplan 0.4**
+**Stand 6. Dezember 2026, ergänzt nach dem dritten Klicktest | ersetzt Bauplan 0.4**
 **Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
 
 ## Begriffe
@@ -48,9 +48,9 @@ Die Reihenfolge folgt dem Weg eines Auftrags.
 | Bereich | Inhalt |
 |---|---|
 | **Übersicht** | Nächste Einsätze (diese und nächste Woche), fällige Aufgaben («Meine» oder «Alle»), eine Zeile «Bereit zur Abrechnung» |
-| **Firmen** | Firmenliste, Firmenseite mit Stammdaten, Kontakten, Aufgaben und Aktivitäten |
+| **Firmen** | Firmenliste mit Suche und Filtern in einer Leiste, Firmenseite mit Stammdaten, Kontakten, Aufgaben und Aktivitäten |
 | **Projekte** | Projektliste, Projektseite mit den Reitern «Überblick», «Einsätze», «Aufwand», «Plan & Aufgaben», «Notizen», «Stammdaten». Unterseiten «Einsätze», «Aufwand» und «Auswertung» über alle Projekte |
-| **Kalender** | Monat (Anfang), Woche, Quartal und Jahr. Auswahl der Person, Zuteilen, Zusagen, Uhrzeiten, «Referent offen» |
+| **Kalender** | Monat (Anfang), Woche, Quartal und Jahr. Personen als Knöpfe (nur wer im gezeigten Zeitraum einen Einsatz hat), Zuteilen, Zusagen, Uhrzeiten, «Referent offen» |
 | **Abrechnung** | «Abzurechnen»: was sich jetzt abrechnen lässt. «Erstellt»: alle Abrechnungen |
 
 Dazu kommen der Knopf **«+ Erfassen»** (Einsatz, Aufwand, Aktivität, Aufgabe, Kontakt, Firma) und das **Benutzermenü** hinter dem Kürzel oben rechts (Stand der neuen Felder, Daten neu laden, Abmelden).
@@ -85,11 +85,30 @@ Die Zahl «Noch nicht abgerechnet» in der Auswertung gilt für den gewählten Z
 | Begriff | Regel |
 |---|---|
 | **Aufgaben in der Übersicht** | Überfällig oder fällig in den nächsten 14 Tagen. «Meine»: Pendenzen, für die ich zuständig bin, und Aufgaben beim Kunden mit meinem Kürzel. «Alle»: alle Pendenzen und die Aufgaben bei Firmen mit einem aktiven Projekt |
-| **Plan ohne die Liste `PlanElementeTM`** | Der Plan zeigt die Einsätze des Projekts auf der Zeitachse. Eigene Schritte lassen sich nicht erfassen |
+| **Plan ohne die Liste `PlanElementeTM`** | Der Plan zeigt die Einsätze des Projekts auf der Zeitachse, in einer Zeile. Eigene Schritte lassen sich nicht erfassen |
 | **Aufgaben ohne die Liste `ProjektaufgabenTM`** | Der Reiter zeigt die offenen Aufgaben beim Kunden (bestehende CRM-Liste). Sie lassen sich dort erfassen und abhaken |
 | **Notizen im Projekt** | Zwei Arten: die «Bemerkung zum Projekt» aus den Stammdaten und datierte Notizen. Eine Notiz wird als Aktivität beim Kunden gespeichert und steht auch auf der Firmenseite |
 
 **Scroll-Fehler.** Die bestehende App sperrt das Scrollen für jeden Bereich direkt unter dem Seitenrahmen. Die neuen Seiten (Übersicht, Projektliste, «Abzurechnen», Auswertung) waren davon betroffen: Der untere Teil war nicht erreichbar. Das ist behoben. Im Projekt scrollt in den neuen Reitern neu die ganze Seite, die Reiter bleiben oben stehen. Wird eine Seite neu gezeichnet, zum Beispiel nach dem Abhaken einer Aufgabe, bleibt die Stelle stehen.
+
+### Anpassungen nach dem dritten Klicktest
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| Alte Seiten mit Filterspalte links (Firmen, Einsätze, Aufwand) | Die Spalte links ist weg, auch bei den erstellten Abrechnungen. Suche und Filter stehen als Leiste über der Liste, die Liste nutzt die ganze Breite. Wenige feste Werte sind Knöpfe (Jahr, Kundenklasse, «Nur VIP»), lange Listen eine Auswahl (Firma, Person, Status). Eine gesetzte Auswahl ist farbig, «Filter löschen» setzt alles zurück |
+| Auswertung bricht im Aufbau | Alle Seiten folgen demselben Raster: Der Inhalt beginnt bündig mit dem Seitentitel und reicht bis zum rechten Rand. Vorher war der Inhalt der neuen Seiten eingerückt. Der Umsatz in der Auswertung steht über die ganze Breite |
+| Kalender: Auswahl der Personen unübersichtlich | Die Personen stehen wieder als Knöpfe, aber nur wer im gezeigten Zeitraum (Woche, Monat, Quartal, Jahr) einen Einsatz hat, mit der Anzahl. Vorn stehen «Alle» und «Meine». Ein zweiter Klick hebt die Auswahl auf |
+| Projektplan bei grossen Projekten nicht praktikabel | Der Plan ist eine Zeitachse mit einer Zeile je Spur statt einer Zeile je Einsatz. Alle Einsätze stehen in der Zeile «Präsenz», als Feld mit dem Tag im Monat. Jeder Monat hat eine Mindestbreite; lange Projekte lassen sich seitlich schieben, beim Öffnen ist heute sichtbar |
+
+| Begriff | Regel |
+|---|---|
+| **Filterleiste** | Sie liest Auswahl und Stand aus den Filtern der bestehenden App und setzt denselben Zustand. Suche, Sortierung, Einzelheiten rechts und Export sind die der bestehenden App |
+| **Personen im Kalender** | Gezählt wird, wer im gezeigten Zeitraum als Lead oder Co-Lead eingeteilt ist. Eine gewählte Person bleibt beim Blättern gewählt, auch wenn sie im neuen Zeitraum keinen Einsatz hat |
+| **Zeile im Projektplan** | Einträge einer Spur stehen nebeneinander. Würden sich zwei überdecken, rückt der spätere eine Zeile tiefer. Zwei Einsätze an aufeinanderfolgenden Tagen stehen deshalb untereinander |
+| **Farben der Einsätze im Plan** | Blau: geplant. Hellgrün: durchgeführt. Roter Rahmen: Referent offen |
+| **Schritte ohne Datum** | Sie stehen unter der Zeitachse und lassen sich dort öffnen. Offene Rückmeldungen («wartet auf») stehen in einer eigenen Liste darunter |
+
+**Annahme zum Projektplan.** Das genannte Projekt war in der Prüfumgebung nicht einsehbar. Nachgestellt wurde ein Projekt mit 44 Einsätzen über 15 Monate: Der alte Plan zeigte dafür 44 Zeilen und abgeschnittene Monatsnamen. Ob das der gemeinte Mangel ist, zeigt der nächste Klicktest.
 
 ## 3. Umfang und Schalter
 
@@ -189,14 +208,15 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 
 | Block | Inhalt |
 |---|---|
-| A | Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
+| A | Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Personen-Knöpfen und Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
 | B | Ohne neue Felder: Die Reiter bleiben, der Plan zeigt die Einsätze, die Aufgaben kommen vom Kunden. Bestehendes arbeitet, das Speichern einer Notiz fasst das neue Feld nicht an |
 | C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
+| G | Filterleiste auf Einsätze, Aufwand, Firmen und erstellten Abrechnungen (Auswahl, Jahr, Suche, Löschen, Einzelheiten, Telefon). Raster: linker und rechter Rand jeder Seite. Projektplan: eine Zeile je Spur, Lage auf der Achse, nichts überdeckt sich, auch bei 44 Einsätzen und breiten Beschriftungen |
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 5. Dezember 2026, nach dem zweiten Klicktest: 231 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
+Stand 6. Dezember 2026, nach dem dritten Klicktest: 274 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
 
 **Nicht geprüft**
 
@@ -206,12 +226,13 @@ Stand 5. Dezember 2026, nach dem zweiten Klicktest: 231 Prüfungen bestanden, au
 | Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
 | Erzeugen des Abrechnungs-PDF | Die dafür nötige Bibliothek war in der Prüfumgebung nicht erreichbar |
 | Andere Browser als Chromium | nicht ausgeführt |
+| Projektplan mit den echten Daten eines grossen Projekts | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit nachgestellten 44 Einsätzen |
 
 ## 9. Nächste Schritte
 
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Dritter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
+| 1 | Vierter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
 | 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
 | 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
 | 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |
