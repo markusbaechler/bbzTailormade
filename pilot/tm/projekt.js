@@ -33,7 +33,7 @@ const textB = (text) => { try { if (!stift) { stift = document.createElement("ca
 const packen = (its) => { const ende = []; its.sort((x, y) => x.von - y.von).forEach((it) => { let z = ende.findIndex((e) => e <= it.von); if (z < 0) z = ende.length; ende[z] = it.bis; it.z = z; }); return Math.max(1, ende.length); };
 // opt.breite: feste Breite der Zeitachse (für das Druckblatt); opt.druck: nur die Zeitachse mit Legende, ohne Knöpfe und Hinweise
 const plan = (p, opt) => { opt = opt || {};
-  const t = U.today(), mit = X.feat.plan, ss = steps(p.id), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
+  const t = U.today(), mit = X.feat.plan, ss = steps(p.id), es = U.einsaetze().filter((x) => x.d && x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
   const mitD = ss.filter((s) => s.Beginn), ohneD = ss.filter((s) => !s.Beginn), fertig = (s) => !!s.AbgeschlossenAm;
   const ds = es.map((x) => x.d); mitD.forEach((s) => { [s.Beginn, s.Ende, s.AntwortZugesagtAm].forEach((d) => { if (d) ds.push(d); }); }); ds.sort();
   // Heute gehört auf die Achse, solange das Projekt läuft oder nahe ist. Bei lange abgeschlossenen Projekten würde es die Achse nur strecken.
@@ -112,7 +112,9 @@ X.planZeig = () => { const g = document.querySelector(".tmx-gantt"); if (!g) ret
   g.onscroll = () => { X.planOrt = { pid, x: g.scrollLeft }; }; };
 X.muster = (pid) => { const neu = MUSTER.filter((m) => !steps(pid).some((s) => s.VorlageSchluessel === pid + ":" + m[2]));
   if (!neu.length) return X.msg("Alle Musterschritte sind schon vorhanden. Nichts wurde verdoppelt.", "info");
-  X.run(async () => { for (const m of neu) await X.api.create(L.plan, m[3], null, { ProjektId: pid, VorlageSchluessel: pid + ":" + m[2], Spur: m[0], Art: m[1] }, {}); },
+  // Vor dem Anlegen frisch nachlesen: Hat eine Kollegin das Muster inzwischen übernommen, entsteht kein Doppel
+  X.run(async () => { const da = (await X.api.items(L.plan)).map((r) => r.VorlageSchluessel);
+    for (const m of neu) if (!da.includes(pid + ":" + m[2])) await X.api.create(L.plan, m[3], null, { ProjektId: pid, VorlageSchluessel: pid + ":" + m[2], Spur: m[0], Art: m[1] }, null); },
     neu.length + " Musterschritte übernommen. Sie haben noch kein Datum."); };
 X.stepOpen = (id, pid) => {
   const s = id ? X.d.schritte.find((y) => y.id === id) : { ProjektId: pid, Title: "", Art: "Arbeitspaket", Spur: "Konzeption", Beginn: "", Ende: "", VerantwortlichId: "", AbgeschlossenAm: "", WartetAufText: "", AntwortZugesagtAm: "" };
@@ -120,13 +122,15 @@ X.stepOpen = (id, pid) => {
   const f = (label, html) => '<label class="tmx-f"><span>' + label + "</span>" + html + "</label>", inp = (id2, type, v, ph) => '<input class="tmx-in" id="' + id2 + '" type="' + type + '" value="' + esc(v || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">";
   X.modal('<div class="tmx-modal" role="dialog" aria-modal="true" aria-label="Planschritt"><div class="tmx-modal-h"><div><b>' + (id ? "Planschritt bearbeiten" : "Planschritt erfassen") + "</b><small>" + esc(p ? p.title + " · " + p.firmaName : "") + '</small></div><button onclick="TMX.close()" aria-label="Schliessen">✕</button></div>' +
     '<div class="tmx-modal-b"><div id="tmx-s-err"></div>' + f("Bezeichnung", inp("tmx-s-titel", "text", s.Title, "z. B. Unterlagen erstellen")) +
-    '<div class="tmx-f2">' + f("Art", X.sel("tmx-s-art", s.Art, [["Arbeitspaket", "Arbeitspaket (Zeitbalken)"], ["Gate", "Gate (Zieldatum)"]])) + f("Spur", X.sel("tmx-s-spur", s.Spur, SPUREN.filter((x) => x !== "Präsenz").map((x) => [x, x]))) + "</div>" +
+    '<div class="tmx-f2">' + f("Art", X.sel("tmx-s-art", s.Art, [["Arbeitspaket", "Arbeitspaket (Zeitbalken)"], ["Gate", "Gate (Zieldatum)"]].concat(s.Art && !["Arbeitspaket", "Gate"].includes(s.Art) ? [[s.Art, s.Art]] : []))) + f("Spur", X.sel("tmx-s-spur", s.Spur, SPUREN.filter((x) => x !== "Präsenz").concat(s.Spur && (s.Spur === "Präsenz" || !SPUREN.includes(s.Spur)) ? [s.Spur] : []).map((x) => [x, x]))) + "</div>" +
     '<div class="tmx-f2">' + f("Beginn oder Zieldatum", inp("tmx-s-von", "date", s.Beginn)) + f("Ende (nur Arbeitspaket)", inp("tmx-s-bis", "date", s.Ende)) + "</div>" +
-    '<div class="tmx-f2">' + f("Verantwortlich", X.sel("tmx-s-wer", s.VerantwortlichId || "", [["", "Niemand"]].concat(U.team().map((i) => [i, U.name(i)])))) +
+    '<div class="tmx-f2">' + f("Verantwortlich", X.sel("tmx-s-wer", s.VerantwortlichId || "", [["", "Niemand"]].concat(wer(s.VerantwortlichId).map((i) => [i, U.name(i) || "Person Nr. " + i])))) +
     '<label class="tmx-f"><span>Stand</span><span style="display:flex;align-items:center;gap:8px;min-height:34px;font-size:13px;text-transform:none;letter-spacing:0;color:#1a2332;font-weight:600"><input type="checkbox" id="tmx-s-fertig"' + (s.AbgeschlossenAm ? " checked" : "") + ' style="width:18px;height:18px">Abgeschlossen</span></label></div>' +
     '<div class="tmx-f2">' + f("Warten auf (optional)", inp("tmx-s-warten", "text", s.WartetAufText, "z. B. Freigabe durch HR")) + f("Antwort zugesagt bis", inp("tmx-s-zugesagt", "date", s.AntwortZugesagtAm)) + "</div></div>" +
     '<div class="tmx-modal-f">' + (id ? '<button class="tmx-btn red" style="margin-right:auto" onclick="TMX.stepDel()">Löschen</button>' : "") + '<button class="tmx-btn" onclick="TMX.close()">Abbrechen</button><button class="tmx-btn pri" onclick="TMX.stepSave()">✓ Speichern</button></div></div>');
 };
+// Auswahl «Verantwortlich»: Wer schon eingetragen ist, bleibt wählbar, auch wenn die Person nie einen Einsatz geleitet hat
+const wer = (id) => { const t = U.team(); return id && !t.includes(Number(id)) ? t.concat([Number(id)]) : t; };
 const stepErr = (t) => { document.getElementById("tmx-s-err").innerHTML = '<div class="tmx-err">' + esc(t) + "</div>"; };
 X.stepSave = async () => { const v = (i) => document.getElementById(i).value, st = X.step, titel = v("tmx-s-titel").trim(), gate = v("tmx-s-art") === "Gate";
   if (!titel) return stepErr("Bitte eine Bezeichnung eingeben.");
@@ -135,12 +139,20 @@ X.stepSave = async () => { const v = (i) => document.getElementById(i).value, st
   const f = { ProjektId: st.pid, Art: v("tmx-s-art"), Spur: v("tmx-s-spur"), Beginn: U.sp(v("tmx-s-von")), Ende: gate ? null : U.sp(v("tmx-s-bis")), VerantwortlichId: Number(v("tmx-s-wer")) || null,
     AbgeschlossenAm: document.getElementById("tmx-s-fertig").checked ? U.sp((alt && alt.AbgeschlossenAm) || U.today()) : null, WartetAufText: v("tmx-s-warten").trim() || null, AntwortZugesagtAm: U.sp(v("tmx-s-zugesagt")) };
   if (!st.id) f.VorlageSchluessel = st.pid + ":eigen-" + Date.now();
-  try { if (st.id) await X.api.patch(L.plan, st.id, Object.assign({ Title: titel }, f)); else await X.api.create(L.plan, titel, null, f, st.merk); }
+  if (X.laeuft) return; X.laeuft = true; // ein Doppelklick darf den Schritt nicht zweimal anlegen
+  try { if (!st.id) await X.api.create(L.plan, titel, null, f, st.merk);
+    else { const g = {}, neu = Object.assign({ Title: titel }, f), DAT = ["Beginn", "Ende", "AbgeschlossenAm", "AntwortZugesagtAm"], dat = (x, k) => DAT.includes(k) && x ? String(x).slice(0, 10) : String(x == null ? "" : x);
+      // nur schicken, was geändert wurde: Was jemand anders inzwischen in einem anderen Feld gespeichert hat, bleibt stehen
+      Object.keys(neu).forEach((k) => { if (!alt || dat(neu[k], k) !== dat(alt[k], k)) g[k] = neu[k]; });
+      if (Object.keys(g).length) await X.api.patch(L.plan, st.id, g); } }
   catch (e) { return stepErr(e.message || "Fehler beim Speichern."); }
+  finally { X.laeuft = false; }
   X.close(); X.reload("Planschritt gespeichert.");
 };
 X.stepDel = async () => { const id = X.step.id; if (!confirm("Diesen Planschritt wirklich löschen?")) return;
-  try { await X.api.del(L.plan, id); } catch (e) { return stepErr(e.message || "Fehler beim Löschen."); }
+  // Pendenzen, die zu diesem Schritt gehören, verlieren den Bezug und bleiben bestehen
+  try { for (const a of X.d.aufgaben.filter((x) => Number(x.PlanElementId) === Number(id))) await X.api.patch(L.aufgaben, a.id, { PlanElementId: null });
+    await X.api.del(L.plan, id); } catch (e) { return stepErr(e.message || "Fehler beim Löschen."); }
   X.close(); X.reload("Planschritt gelöscht."); };
 
 // ── Aufgaben ──────────────────────────────────────────────────────────
@@ -160,7 +172,7 @@ const aufgaben = (p) => { if (!X.feat.aufgaben) return aufgabenKunde(p); const t
 };
 X.taskAdd = (pid) => { const titel = document.getElementById("tmx-a-titel").value.trim(); if (!titel) return X.msg("Bitte zuerst die Aufgabe beschreiben.", "error");
   const f = { ProjektId: pid, ZustaendigId: Number(document.getElementById("tmx-a-wer").value) || null, Status: "offen", FaelligAm: U.sp(document.getElementById("tmx-a-due").value) };
-  X.run(() => X.api.create(L.aufgaben, titel, null, f, {}), "Aufgabe gespeichert."); };
+  X.run(() => X.api.create(L.aufgaben, titel, null, f, null), "Aufgabe gespeichert."); };
 X.taskDrop = (id) => { const a = X.d.aufgaben.find((y) => y.id === id); if (!a || !confirm("Aufgabe «" + a.Title + "» als hinfällig verwerfen?")) return;
   X.run(() => X.api.patchGeprueft(L.aufgaben, id, { Status: a.Status }, { Status: "verworfen" }), "Aufgabe verworfen."); };
 
@@ -188,7 +200,7 @@ X.kurstageSave = (pid) => { const z = (id) => { const v = document.getElementByI
 const innen = (html) => html.slice('<div class="tmx-tab">'.length, -"</div>".length);
 // Überblick: je Thema das Nächste, der Rest liegt einen Klick dahinter
 const ueberblick = (p) => {
-  const F = X.feat, t = U.today(), ko = kundenOffen(p), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1), kommend = es.filter((x) => x.d >= t);
+  const F = X.feat, t = U.today(), ko = kundenOffen(p), es = U.einsaetze().filter((x) => x.d && x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1), kommend = es.filter((x) => x.d >= t);
   const offen = tasks(p.id).filter((a) => a.Status === "offen").sort((x, y) => (x.FaelligAm || "9") < (y.FaelligAm || "9") ? -1 : 1);
   const ss = steps(p.id), fertig = ss.filter((s) => s.AbgeschlossenAm).length, next = ss.filter((s) => !s.AbgeschlossenAm).sort((x, y) => (x.Beginn || "9") < (y.Beginn || "9") ? -1 : 1)[0], ns = notes(p);
   const box = (titel, cnt, body, text, js) => '<section class="tmx-dcard"><div class="tmx-dcard-h"><b>' + titel + (cnt == null ? "" : ' <span class="cnt">' + cnt + "</span>") + '</b><button class="tmx-dlink" onclick="' + js + '">' + text + ' →</button></div><div class="tmx-dcard-b">' + body + "</div></section>";

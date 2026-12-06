@@ -1,7 +1,7 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 6. Dezember 2026, ergänzt nach dem fünften Klicktest | ersetzt Bauplan 0.4**
-**Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
+**Stand 6. Dezember 2026, ergänzt nach dem fünften Klicktest und der Durchsicht vor dem Go-Live | ersetzt Bauplan 0.4**
+**Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT) und `docs/Go-Live.md` (Ablauf des Go-Live).**
 
 ## Begriffe
 
@@ -168,6 +168,119 @@ Rückmeldung des Auftraggebers: Das Design bricht. Die Übersicht ist zugänglic
 | Ein Knopf «Drucken / Export» | Der bestehende Export liegt einen Klick tiefer |
 | Zeitraum als Titel des Kalenders | Das Wort «Kalender» steht nur noch in der Navigation |
 
+### Durchsicht vor dem Go-Live (6. Dezember 2026)
+
+Die neuen Felder und Listen sind seit dem 6. Dezember 2026 in SharePoint angelegt (Protokoll von ChatGPT, alle 24 Spalten mit Typ bestätigt).
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| Projektliste: Ein Klick auf die Firma soll das Projekt öffnen | Die ganze Zeile öffnet das Projekt, auch der Firmenname. Zur Firma führt der Firmenname im Projektkopf |
+
+Zwei unabhängige Durchsichten des Programms und ein Abgleich mit der CRM-App haben Fehler gezeigt, die erst beim Speichern auf echten Daten aufgefallen wären. Behoben sind:
+
+| Fehler | Jetzt |
+|---|---|
+| Zuteilen oder Entfernen eines Referenten meldete Erfolg, auch wenn SharePoint das Feld abgelehnt hatte | Die Ablehnung wird erkannt und als Fehler gezeigt |
+| Formulare für Firma, Kontakt, Aktivität, Aufgabe und Planschritt schickten beim Bearbeiten alle Felder | Geschickt wird nur, was geändert wurde. Die Änderung einer Kollegin in einem anderen Feld bleibt stehen, ein Datum wird nicht neu geschrieben |
+| Planschritt: «Verantwortlich» und «Spur» wurden beim Speichern überschrieben, wenn der Wert in der Auswahl fehlte | Der gespeicherte Wert bleibt wählbar |
+| Scheiterte das Anlegen im zweiten Schritt, gingen ein korrigierter Titel oder Kontakt verloren. Nach «Abbrechen» blieb ein halber Eintrag zurück | Der zweite Versuch schickt Titel und Bezug mit. «Abbrechen» entfernt den halben Eintrag |
+| «Bereit zur Abrechnung» zeigte den Betrag ohne Wegspesen | Der Betrag enthält die Wegspesen wie die Abrechnung selbst |
+| Auswertung liess Einsätze «abgesagt mit Kostenfolge» weg, die Abrechnung verrechnet sie | Die Auswertung zählt den Betrag mit |
+| Uhrzeit: Gespeichert wurde bei jeder getippten Ziffer | Gespeichert wird beim Verlassen des Feldes |
+| Wechselte die Person im Formular «Einsatz», blieb die Zusage der alten Person stehen | Die Zusage fällt auf «geplant» zurück |
+| Aktivität oder Aufgabe ohne Kontakt (Altbestand) liess sich nicht speichern. Eine E-Mail-Adresse in alter Schreibweise sperrte den ganzen Kontakt | Beides lässt sich speichern |
+| Doppelklick auf «Speichern» legte einen Planschritt zweimal an | gesperrt |
+
+| Balken «Konzeption» verglich die Stunden des Zeitraums mit dem Rahmen des ganzen Projekts | Der Balken zählt den Aufwand über das ganze Projekt |
+| Vergangene Einsätze ohne Referent fehlten in «Abzurechnen» ohne Hinweis | «Abzurechnen» nennt sie mit Betrag und führt zum Einsatz im Kalender |
+| Wurde ein Projekt gelöscht, blieben seine Pendenzen und Planschritte in SharePoint | Sie werden mitgelöscht |
+| Lange Spaltenlisten: Die App las nur die erste Seite der Antwort von Microsoft | Sie liest alle Seiten |
+| Ein Klick neben ein Formular liess einen halb angelegten Eintrag stehen | Jeder Weg, ein Formular zu schliessen, räumt ihn weg |
+| Beginn getippt, mit Tab weiter, Ende getippt: Das Speichern des Beginns baute die Seite neu auf, die Eingabe des Endes ging verloren | Beginn und Ende werden zusammen gespeichert, sobald die Eingabe beide Felder verlassen hat |
+| Während des Speicherns ging ein Klick unbemerkt verloren | Die Seite nimmt in dieser Zeit sichtbar keinen Klick an |
+| Planschritt: Eine Bezeichnung, die mit einem Datum beginnt, galt nach einer Änderung dahinter als unverändert | Nur Datumsfelder werden als Datum verglichen |
+| Lehnte SharePoint eine neue Person ab, fiel die Zusage trotzdem auf «geplant» zurück | Die Zusage bleibt, die App meldet den Fehler |
+| Auswertung rechnete ohne Wegspesen, die Abrechnung mit | Beide rechnen mit Wegspesen |
+| Speicherprobe: Ein Testeintrag, dessen zweiter Schritt scheiterte, blieb unbemerkt zurück | Er wird vermerkt und am Schluss gelöscht |
+
+### Externe Prüfung vom 6. Dezember 2026
+
+Eine externe Prüfung (ChatGPT, Stand `fd951ac`) nannte 38 Befunde. Alle wurden am aktuellen Stand nachgestellt. Die meisten stammen aus der bestehenden App und gelten dort heute schon. Behoben sind sie im Pilot im Modul `pilot/tm/sicher.js`, das sich vor und hinter die Funktionen der bestehenden App hängt. Die bestehende App bleibt unverändert.
+
+| Nr. | Befund | Jetzt im Pilot |
+|---|---|---|
+| 02 | Abrechnung meldete Erfolg, obwohl eine Position nicht verknüpft war | Erfolg und PDF erst, wenn jede Position auf die Abrechnung zeigt. Sonst wird alles zurückgenommen |
+| 03 | Doppelklick oder zwei Sitzungen erzeugten zwei Abrechnungen | Sperre gegen den zweiten Klick. Vor dem Anlegen wird frisch geprüft, ob eine Position inzwischen abgerechnet ist |
+| 04 | Abgerechneter Einsatz liess sich ändern und löschen, die Abrechnung änderte sich rückwirkend | Ändern und Löschen sind gesperrt, bis die Abrechnung gelöscht ist |
+| 05 | Beim Löschen einer Abrechnung konnte ein Einsatz «abgerechnet» hängen bleiben | Die Abrechnung wird erst gelöscht, wenn keine Position mehr auf sie zeigt |
+| 06, 16 | Von SharePoint abgelehnte Firma, Projekt oder Person galten als gespeichert. Nach einem Fehler blieb ein halbes Projekt zurück | Die Ablehnung ist ein Fehler. Ein halb angelegter Eintrag wird entfernt, der zweite Versuch legt genau einen an |
+| 08 | Negative Stunden oder Stück ergaben ein negatives Honorar | abgewiesen |
+| 09 | Entfernter Co-Referent blieb eingeteilt und verrechnet | Person, Co-Betrag und Co-Zusage gehen mit |
+| 10, 27 | Betrag von Hand, Ort, Bemerkungen und Ansätze liessen sich nicht leeren | Ein geleertes Feld wird geleert. Eine bewusst gesetzte 0 bleibt eine 0 |
+| 11 | Projekt erst im Formular gewählt: Kilometer sichtbar, Betrag 0 | Der Betrag wird gerechnet |
+| 14 | Projekt löschen liess die Marke in den CRM-Notizen stehen | Die Marke wird entfernt, die Notiz bleibt |
+| 19 | Datum der Abrechnung ging beim Wechsel des Reiters verloren | bleibt |
+| 20 | «Halbtag» fehlte ohne Tagesansatz und erschien ohne Halbtagesansatz | Jede Kategorie hängt an ihrem eigenen Ansatz |
+| 21 | Personensuche: sichtbarer Name und gespeicherte Person konnten auseinanderfallen | Beim Verlassen steht wieder die gewählte Person im Feld |
+| 23 | Einsatz ohne Lead liess sich nur nach erneutem «Lead noch offen» ändern | lässt sich direkt ändern |
+| 24 | Gelöschter Planschritt blieb als Nummer in der Pendenz | Der Bezug wird geleert |
+| 29 | Fehlender Zugriff sah aus wie fehlende Liste. Ein gescheitertes Neuladen wurde von der Erfolgsmeldung überdeckt | «Stand der neuen Felder» nennt den Grund. Scheitert das Neuladen, steht das da |
+| 31 | PDF zeigte «&amp;amp;» statt «&» | Klartext |
+| 33 | Archiviertes Projekt mit offenem Betrag verschwand aus «Abzurechnen» | bleibt sichtbar, mit dem Vermerk «archiviert» |
+| 34 | Muster des Projektplans konnte bei zwei Personen doppelt entstehen | Vor dem Anlegen wird frisch nachgelesen |
+| 35 | Die Konsole des Browsers enthielt Notizen und Adressen | Sie nennt nur noch Vorgang und Feldnamen |
+| 36 | Kopie eines Einsatzes ohne Lead bekam die angemeldete Person | bleibt ohne Lead |
+| 37 | Notiz mit Projekt, aber ohne Häkchen «Projektbezug» | Ist ein Projekt gewählt, ist das Häkchen gesetzt |
+| – | Zusatzfund: Ein mehrtägiger Einsatz hatte nach dem Bearbeiten 1 Tag und den Betrag für 1 Tag | Dauer und Betrag bleiben |
+| – | Zusatzfund: Ein Einsatz in einem archivierten Projekt wanderte beim Bearbeiten ins erste aktive Projekt | bleibt in seinem Projekt |
+| – | Zusatzfund: Ein Tippfehler in einem Zahlenfeld («2100e») galt als leeres Feld | Hinweis, der bisherige Wert bleibt |
+| 13, 17, 38 | Zusage bei Referentenwechsel, Betrag in «Abzurechnen», Pfade für die Hauptadresse | waren auf diesem Stand schon behoben |
+
+**Entscheide des Auftraggebers vom 6. Dezember 2026**
+
+| Nr. | Frage | Entscheid | Umsetzung |
+|---|---|---|---|
+| 01 | Co-Referent zusätzlich verrechnen? | Ja, wie gebaut: Zuschlag nur, wenn im Projekt ein Co-Ansatz steht | unverändert |
+| 04 | Abgerechneten Einsatz ändern? | Nein, zuerst die Abrechnung zurücknehmen | gesperrt |
+| 07 | Wegspesen bei Absage? | Fallen weg | Beim Wählen einer Absage schalten die Wegspesen aus. Wer eine Fahrt trotzdem verrechnen will, schaltet sie danach wieder ein |
+| 12, 30 | Tarifwechsel im Projekt? | Gilt nur für neue Einträge | Ein bestehender Einsatz oder Aufwand behält seinen Betrag, solange Kategorie, Menge und Projekt gleich bleiben |
+| 15 | Kontakt wechselt die Firma? | Der Nachfolger wird Ansprechperson, Ergänzungen über Notizen | keine Änderung |
+| 18 | «Abgesagt mit Kostenfolge» in «Offen / abzurechnen»? | Ja | Die Kennzahl zählt sie mit. «Total Umsatz» zählt kostenlose Absagen nicht mehr |
+| 22 | Uhrzeiten im Outlook-Export? | Ja | Ein eintägiger Einsatz mit Beginn und Ende steht als Termin mit Uhrzeit (Ortszeit), sonst ganztägig |
+| 26 | Drei oder mehr Referenten? | Selten, mit zwei Erfassungen lösbar | keine Änderung |
+
+Die Korrekturen selbst wurden unabhängig gegengeprüft. Die neun Funde daraus sind behoben, unter anderem: Nach «inzwischen abgerechnet» blieb die Auswahl blockiert; ein hängendes PDF sperrte die Seite; ein gespeicherter Betrag 0 wurde nie mehr neu gerechnet; eine an- und wieder abgewählte Absage liess die Wegspesen weg.
+
+**Aus der externen Prüfung offen**
+
+| Nr. | Punkt | Einordnung |
+|---|---|---|
+| 12 | Nach einem Tarifwechsel zeigt das Formular zurückgerechnete Kilometer. Der gespeicherte Betrag bleibt richtig | Braucht zwei neue Spalten (Kilometer, Ansatz je Einsatz) |
+| 22 | Mehrtägiger Einsatz steht im Kalender und im Export am ersten Tag | wie die bestehende App |
+| 24 | Eine Pendenz lässt sich abhaken und verwerfen, aber nicht umbenennen oder neu terminieren | Funktionslücke, kein Fehler |
+| 25 | Wer als «Verantwortlich» wählbar ist; archivierte Kontakte in der Personensuche | Braucht ein Merkmal «internes Team» in den Daten |
+| 28 | Zwischen Prüfen und Schreiben kann eine fremde Änderung im selben Feld überschrieben werden. Die bestehenden Formulare schreiben alle Felder | Zeitfenster von Bruchteilen einer Sekunde. Ein vollständiger Schutz braucht die Versionsprüfung von SharePoint und ist nur gegen den echten SharePoint prüfbar |
+| 32 | Eine falsch zugeordnete Notiz lässt sich nur neu erfassen | bewusste Vereinfachung |
+| 34 | Muster gleichzeitig von zwei Personen | Das Fenster ist klein, ganz sicher nur mit einer eindeutigen Spalte in SharePoint |
+
+**Neu für den Go-Live**
+
+| Teil | Zweck |
+|---|---|
+| **Speicherprobe** im Benutzermenü | Prüft gegen den echten SharePoint jede Art von Speichern mit eigenen Testeinträgen, liest zurück, vergleicht und löscht wieder. Nur möglich, wenn das Speichern nicht gesperrt ist |
+| `tools/build_pilot.py --golive` und `--zurueck` | Spielt die neue Fassung in den Hauptordner ein und nimmt sie wieder zurück. Die bestehende App liegt dazwischen in `basis/` |
+| Prüfblock S | Nachtests zur externen Prüfung: Abrechnung mit Teilfehlern, Schutz abgerechneter Positionen, bestehende Formulare, Entscheide des Auftraggebers |
+| Prüfblock M | Die bestehenden Funktionen im Pilot: Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Exporte, Löschen |
+| Prüfblock H | Go-Live-Probe in einer Kopie: einspielen, im Browser prüfen, zurücknehmen |
+
+**Bekannt und so belassen**
+
+| Punkt | Einordnung |
+|---|---|
+| Mehrtägiger Einsatz steht im Kalender am ersten Tag, mit dem Umfang «n Tage» | Die bestehende App und ihr Kalender-Export halten es gleich |
+| Ein Datum, das direkt in SharePoint eingetippt wurde, zeigt die App einen Tag früher | Gilt heute schon für die TM-App und die CRM-App. Die App überschreibt ein solches Datum nicht mehr, wenn es im Formular nicht geändert wird |
+| Firmenliste und Einsatzliste brauchen bei sehr vielen Einträgen über eine Sekunde | Aufbau aus der bestehenden App, unverändert. Gemessen mit 400 Firmen und 3000 Einsätzen |
+
 ## 3. Umfang und Schalter
 
 | Teil | Braucht in SharePoint | Ohne diese Felder |
@@ -214,10 +327,12 @@ Die Schreibsperre wird erst aufgehoben, wenn der Auftraggeber den Klicktest frei
 | Ort | Inhalt |
 |---|---|
 | `app.js`, `index.html`, `app.css` (Hauptordner) | produktive App, unverändert |
-| `pilot/tm/` | alle neuen Teile: zwölf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
+| `pilot/tm/` | alle neuen Teile: vierzehn Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
 | `pilot/index.html`, `pilot/app.js`, `pilot/app.css` | erzeugt aus der produktiven App. Nicht von Hand ändern |
-| `tools/build_pilot.py` | erzeugt den Pilot und den Entwurf |
+| `tools/build_pilot.py` | erzeugt den Pilot, den Entwurf und die produktive Fassung. Spielt den Go-Live ein und nimmt ihn zurück |
+| `basis/` (erst nach dem Go-Live) | die bestehende App, unverändert. Daraus werden Pilot und produktive Fassung erzeugt |
 | `tests/pruefung.js` | automatische Prüfungen |
+| `tests/package.json` | Bibliotheken für die Prüfung von PDF und Excel-Export. Die App selbst lädt sie aus dem Netz |
 | `tests/ersatz/` | nachgebauter SharePoint und Beispieldaten für Entwurf und Prüfungen |
 
 Der Pilot ist eine Kopie der produktiven App mit sechs einzeiligen Anpassungen. Das Werkzeug bricht ab, wenn eine davon nicht mehr passt.
@@ -267,7 +382,9 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 
 | Block | Inhalt |
 |---|---|
-| A | Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Personen-Knöpfen und Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
+| M | Bestehende Funktionen im Pilot: Projekt anlegen und ändern, Einsatz, Aufwand, Abrechnung erstellen mit PDF, Stand setzen, Excel- und Kalender-Export, Abrechnung und Projekt löschen |
+| H | Go-Live-Probe in einer Kopie des Repositorys: einspielen, produktive Fassung im Browser, erneuter Bau, zurücknehmen |
+| A | Speicherprobe und die Korrekturen aus der Durchsicht. Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Personen-Knöpfen und Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
 | B | Ohne neue Felder: Die Reiter bleiben, der Plan zeigt die Einsätze, die Aufgaben kommen vom Kunden. Bestehendes arbeitet, das Speichern einer Notiz fasst das neue Feld nicht an |
 | C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
@@ -277,7 +394,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem fünften Klicktest: 417 Prüfungen bestanden, auch bei drei gleichzeitigen Läufen.
+Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live und den Korrekturen aus der externen Prüfung: 528 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
 
 Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 
@@ -287,7 +404,6 @@ Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbr�
 |---|---|
 | Speichern gegen den echten SharePoint | Pilot ist schreibgeschützt. Geprüft ist gegen den nachgebauten SharePoint |
 | Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
-| Erzeugen des Abrechnungs-PDF | Die dafür nötige Bibliothek war in der Prüfumgebung nicht erreichbar |
 | Andere Browser als Chromium | nicht ausgeführt |
 | Ausdruck auf Papier und Druckdialog eines echten Browsers | Geprüft ist das von Chromium erzeugte PDF |
 | Excel-Datei mit der Bibliothek der App (Fassung 0.20.3) | Die Quelle war in der Prüfumgebung nicht erreichbar. Geprüft ist mit Fassung 0.18.5 derselben Bibliothek |
@@ -298,10 +414,11 @@ Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbr�
 
 ## 9. Nächste Schritte
 
+Der Ablauf steht in `docs/Go-Live.md`.
+
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Sechster Klicktest im Pilot (lesen, drucken, exportieren) und im Entwurf (speichern) | Auftraggeber |
-| 2 | Neue Felder gemäss Auftrag anlegen | ChatGPT mit dem Auftraggeber |
-| 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
-| 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |
-| 5 | Nach Freigabe: Pilot wird zur produktiven App | Claude Code |
+| 1 | Branch auf `main` übernehmen, Klicktest im Pilot, «Stand der neuen Felder» prüfen | Claude Code nach Freigabe, Auftraggeber |
+| 2 | Schreibsperre im Pilot aufheben, Speicherprobe ausführen, Ergebnis an Claude Code | Claude Code nach Freigabe, Auftraggeber |
+| 3 | Im Pilot arbeiten, Zwei-Personen-Test, Liste «Von Hand zu prüfen» | beide internen Personen |
+| 4 | Umstellen mit `--golive` | Claude Code nach Freigabe |

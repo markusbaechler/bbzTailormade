@@ -548,7 +548,7 @@ body.tmx-mod {
   .tmx-plinfo { padding:14px 20px 6px; font-size:13px; color:var(--ink-3); } .tmx-plinfo b { font:700 15px var(--font-display); color:var(--ink); }
   .tmx-ptab { width:100%; } .tmx-ptab td { padding-top:9px; padding-bottom:9px; }
   .tmx-ptab tr.click { cursor:pointer; } .tmx-ptab tr.click:focus-visible td { background:var(--hover); }
-  .tmx-ptab td.firma { width:24%; color:var(--ink); font-weight:600; } .tmx-ptab tr.wdh td.firma { color:var(--ink-3); font-weight:400; } .tmx-ptab td.firma .tmx-klink { color:inherit; font-weight:inherit; }
+  .tmx-ptab td.firma { width:24%; color:var(--ink); font-weight:600; } .tmx-ptab tr.wdh td.firma { color:var(--ink-3); font-weight:400; }
   .tmx-ptab td.titel small { display:inline; margin-left:6px; white-space:nowrap; }
   .tmx-ptab :is(td.anz, td.next) { white-space:nowrap; color:var(--ink-2); }
   .tmx-ptab th.num, .tmx-ptab td.num, .tmx-atab th.num, .tmx-atab td.num { text-align:right; white-space:nowrap; }
@@ -563,6 +563,8 @@ body.tmx-mod {
   /* Projektseite: Rückweg und Schwesterprojekte statt der Seitenspalte */
   .pd-sidebar { display:none !important; }
   .pd-mob-back { display:none !important; }
+  body.tmx-busy, body.tmx-busy * { cursor:progress !important; } body.tmx-busy * { pointer-events:none; }
+  .tmx-pfirma { cursor:pointer; } .tmx-pfirma:hover, .tmx-pfirma:focus-visible { text-decoration:underline; }
   .tmx-pkopf { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; margin-bottom:10px; }
   .tmx-back { border:none; background:none; padding:0; margin:0; font:600 13px var(--font-body); color:var(--accent-mid); cursor:pointer; }
   .tmx-back:hover { text-decoration:underline; }

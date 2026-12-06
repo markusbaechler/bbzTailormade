@@ -158,8 +158,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("P17 «Zurück» nennt sein Ziel und führt einen Schritt zurück: zum Projekt davor", [await zurZiel(), await (async () => { await zurueck(); return p.evaluate(() => state.selection.projektId); })(), await zurZiel()], ["Zurück zu: Führung im Wandel", 41, "Zurück zu: Projekte"]);
   await zurueck();
   gleich("P17a noch einmal «Zurück» führt zur Liste, die Suche steht noch", [await route(), await p.inputValue("#tmx-pl-q"), (await liste()).ids], ["projekte", "beispielbank", [42, 41]]);
-  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.click[data-pid="42"] td.firma .tmx-klink'); await p.waitForTimeout(150);
-  gleich("P18 der Firmenname in der Liste öffnet die Firma", [await route(), await p.evaluate(() => state.selection.firmaId)], ["firma-detail", 7]);
+  await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.click[data-pid="42"] td.firma'); await p.waitForTimeout(150);
+  gleich("P18 der Firmenname in der Liste öffnet das Projekt, nicht die Firma", [await route(), await p.evaluate(() => state.selection.projektId), await p.evaluate(() => document.querySelectorAll(".tmx-ptab td.firma button").length)], ["projekt-detail", 42, 0]);
   await p.evaluate(() => TMX.go("projekte")); await p.click('#tmx-kopf-r [data-action="new-projekt"]'); await p.waitForTimeout(100);
   ok("P19 «+ Neues Projekt» öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("projekt-form"))); await p.evaluate(() => ctrl.closeModal());
   // Sortieren mit einem Klick auf die Spalte
@@ -302,6 +302,34 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("E6 Aufgabe geändert, Termin geleert", [tAlt.Title, tAlt.Deadline], ["Prüfaufgabe geändert", undefined]);
   await p.evaluate((i) => TMX.aufgOpen({ id: i }), tid); await p.click(".tmx-modal-f .tmx-btn.red"); await ruhe(p);
   gleich("E7 Aufgabe gelöscht", await feld(p, "CRMTasks", tid), null);
+  // Bearbeiten schickt nur, was geändert wurde: Ein Datum, das SharePoint anders gespeichert hat, und die Änderung einer Kollegin bleiben stehen
+  await p.evaluate(() => { const c = TM_DEMO.db.CRMContacts.find((x) => x.id === "201").fields; c.Geburtstag = "1984-05-16T22:00:00Z"; c.Email1 = "alt@x.ch; zwei@x.ch"; });
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  await p.evaluate(() => { TM_DEMO.db.CRMContacts.find((x) => x.id === "201").fields.Mobile = "079 999 99 99"; TMX.kontaktOpen({ id: 201 }); });
+  await p.fill("#tmx-ko-fkt", "Leiterin Ausbildung"); n0 = await logLen(p); await speichern(p); lg = await logAb(p, n0);
+  const kNur = await feld(p, "CRMContacts", 201);
+  gleich("K20 Kontakt bearbeiten: nur das geänderte Feld geht an SharePoint", [lg.length, Object.keys(lg[0].body)], [1, ["Funktion"]]);
+  gleich("K21 Geburtstag, Mobile einer Kollegin und eine Adresse in alter Schreibweise bleiben stehen", [kNur.Geburtstag, kNur.Mobile, kNur.Email1, kNur.Funktion], ["1984-05-16T22:00:00Z", "079 999 99 99", "alt@x.ch; zwei@x.ch", "Leiterin Ausbildung"]);
+  await p.evaluate(() => TMX.kontaktOpen({ id: 201 })); n0 = await logLen(p); await speichern(p);
+  gleich("K22 Speichern ohne Änderung schickt nichts", (await logAb(p, n0)).length, 0);
+  // Anlegen in zwei Schritten: Der zweite Schritt scheitert einmal
+  const einmalFehler = () => p.evaluate(() => { const p0 = TMX.api.patch; TMX.api.patch = async () => { TMX.api.patch = p0; throw new Error("HTTP 429: zu viele Anfragen"); }; });
+  const nT = await anzahl(p, "CRMTasks");
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Oferte nachfassen"); await einmalFehler(); await p.click("#tmx-form-ok"); await ruhe(p);
+  ok("K23 Fehler im zweiten Schritt: Formular bleibt offen", /429/.test(await formFehler(p)));
+  await p.fill("#tmx-au-titel", "Offerte nachfassen"); await speichern(p);
+  gleich("K24 zweiter Versuch: kein Doppel, der korrigierte Titel ist gespeichert", [await anzahl(p, "CRMTasks"), (await letzter(p, "CRMTasks")).Title], [nT + 1, "Offerte nachfassen"]);
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Halb angelegt"); await p.fill("#tmx-au-due", heute); await einmalFehler(); await p.click("#tmx-form-ok"); await ruhe(p);
+  gleich("K25 nach dem Fehler steht der halbe Eintrag in SharePoint", await anzahl(p, "CRMTasks"), nT + 2);
+  await p.click('.tmx-modal-f .tmx-btn:has-text("Abbrechen")'); await p.waitForTimeout(400); await ruhe(p);
+  gleich("K26 Abbrechen entfernt den halben Eintrag wieder", [await anzahl(p, "CRMTasks"), /verworfen/.test(await meldung(p))], [nT + 1, true]);
+  // Aufgabe ohne Kontakt (Altbestand) lässt sich bearbeiten
+  const tOhne = await p.evaluate(() => { const id = String(9000 + TM_DEMO.db.CRMTasks.length); TM_DEMO.db.CRMTasks.push({ id, fields: { id, Title: "Ohne Kontakt", Status: "offen" } }); return Number(id); });
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  await p.evaluate((i) => TMX.aufgOpen({ id: i }), tOhne); await p.fill("#tmx-au-titel", "Ohne Kontakt, geändert"); await speichern(p);
+  gleich("K27 Aufgabe ohne Kontakt lässt sich speichern", [(await feld(p, "CRMTasks", tOhne)).Title, await formFehler(p)], ["Ohne Kontakt, geändert", ""]);
+  await p.evaluate((i) => { TM_DEMO.db.CRMTasks = TM_DEMO.db.CRMTasks.filter((x) => Number(x.id) !== i); }, tOhne);
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
 
   // Menü «Erfassen»
   await p.evaluate(() => TMX.go("uebersicht"));
@@ -381,8 +409,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => { TMX.go("planen"); TMX.calSel(2); });
   await p.click('.tmx-detail .tmx-btn.blue:has-text("Zusage bestätigen")'); await ruhe(p);
   gleich("G1 Zusage bestätigt", (await feld(p, "EinsaetzeTM", 2)).ZusageLeadTM, true);
-  await p.fill('.tmx-time input >> nth=0', "09:00"); await p.dispatchEvent('.tmx-time input >> nth=0', "change"); await ruhe(p);
-  await p.fill('.tmx-time input >> nth=1', "12:30"); await p.dispatchEvent('.tmx-time input >> nth=1', "change"); await ruhe(p);
+  await p.fill('.tmx-time input >> nth=0', "09:00"); await p.locator('.tmx-time input').nth(0).blur(); await p.waitForTimeout(60); await ruhe(p);
+  await p.fill('.tmx-time input >> nth=1', "12:30"); await p.locator('.tmx-time input').nth(1).blur(); await p.waitForTimeout(60); await ruhe(p);
   gleich("G2 Uhrzeit gespeichert", [(await feld(p, "EinsaetzeTM", 2)).BeginnTM, (await feld(p, "EinsaetzeTM", 2)).EndeTM], ["09:00", "12:30"]);
   await p.evaluate(() => TMX.zeit(2, "EndeTM", "08:00")); await p.waitForTimeout(150);
   gleich("G3 Ende vor Beginn wird abgewiesen", [(await feld(p, "EinsaetzeTM", 2)).EndeTM, /nicht nach dem Beginn/.test(await meldung(p))], ["12:30", true]);
@@ -394,6 +422,11 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("G5 Referentin zugeteilt, über die REST-Schnittstelle", [(await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, lg[0].pfad.startsWith("rest:"), lg[0].body.formValues[0].FieldName], ["103", true, "PersonLookupId0"]);
   await p.click('.tmx-detail .tmx-btn.link:has-text("entfernen")'); await ruhe(p);
   gleich("G6 Referentin wieder entfernt", (await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, undefined);
+  // Der echte SharePoint antwortet mit «in Ordnung», auch wenn er das Feld abgelehnt hat
+  await p.evaluate(() => { window.__pl = tmApi.patchLookups; tmApi.patchLookups = async () => ({ d: { ValidateUpdateListItem: { results: [{ FieldName: "PersonLookupId0", HasException: true, ErrorMessage: "Ungültiger Wert" }] } } }); });
+  await p.click('.tmx-openbox .tmx-btn:has-text("Sara Vogt")'); await ruhe(p);
+  gleich("G6a abgelehnte Zuteilung: Fehlermeldung statt Erfolg, nichts geändert", [/nicht gespeichert.*Ungültiger Wert/.test(await meldung(p)), (await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId], [true, undefined]);
+  await p.evaluate(() => { tmApi.patchLookups = window.__pl; });
   // Konflikt: jemand anders ändert den Eintrag dazwischen
   await p.evaluate(() => { TM_DEMO.db.EinsaetzeTM.find((x) => x.id === "4").fields.ZusageLeadTM = true; TMX.calSel(4); });
   await p.evaluate(() => TMX.zusage(4, "lead")); await ruhe(p);
@@ -476,6 +509,113 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.close();
 
   // ═══ B. SharePoint ohne die neuen Felder ══════════════════════════════
+  // Befunde aus der Durchsicht vor dem Go-Live
+  p = await oeffne("");
+  const b42 = await p.evaluate(async () => { const vor = TMX.abrStand(TMX.u.proj(42)), e = vor.e[0]; TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === e.id).fields.SpesenBerechnet = 84;
+    await ctrl.refresh(); const s = TMX.abrStand(TMX.u.proj(42)); return [s.betrag - vor.betrag, s.e.length === vor.e.length]; });
+  gleich("R1 «Bereit zur Abrechnung» enthält die Wegspesen wie die Abrechnung selbst", b42, [84, true]);
+  const rSid = await p.evaluate(() => { const id = "9100"; TM_DEMO.db.PlanElementeTM.push({ id, fields: { id, Title: "Fremder Schritt", ProjektId: 42, Art: "Arbeitspaket", Spur: "Präsenz", VerantwortlichId: 201, Beginn: "2026-11-30T23:00:00Z" } }); return 9100; });
+  await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); n0 = await logLen(p); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+  gleich("R2 Planschritt unverändert speichern: nichts wird überschrieben", [(await logAb(p, n0)).length, (await feld(p, "PlanElementeTM", rSid)).VerantwortlichId, (await feld(p, "PlanElementeTM", rSid)).Spur], [0, 201, "Präsenz"]);
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); await p.check("#tmx-s-fertig"); n0 = await logLen(p); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p); lg = await logAb(p, n0);
+  gleich("R3 Planschritt abschliessen schickt nur dieses Feld", [lg.length, Object.keys(lg[0].body)], [1, ["AbgeschlossenAm"]]);
+  await p.evaluate(() => { TM_DEMO.db.EinsaetzeTM.find((x) => x.id === "4").fields.ZusageLeadTM = true; }); await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+  const lead4 = (await feld(p, "EinsaetzeTM", 4)).PersonLookupId0LookupId;
+  await p.evaluate((l) => tmApi.patchLookups("EinsaetzeTM", 4, { PersonLookupId0: Number(l) }), lead4);
+  ok("R4 dieselbe Person nochmals gespeichert: die Zusage bleibt", (await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM === true);
+  await p.evaluate((l) => tmApi.patchLookups("EinsaetzeTM", 4, { PersonLookupId0: Number(l) === 103 ? 102 : 103 }), lead4);
+  ok("R5 andere Person im Formular der bestehenden App: die Zusage fällt auf «geplant» zurück", !(await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM);
+  const ohneR = await p.evaluate(async () => { const t = TMX.u.today(), e = state.enriched.einsaetze.find((x) => x.personLookupId && h.toDateInput(x.datum) < t && ["offen", "zur Abrechnung"].includes(x.abrechnung) && x.einsatzStatus !== "abgesagt" && !TMX.u.proj(x.projektLookupId).archiviert);
+    const vor = TMX.abrStand(TMX.u.proj(e.projektLookupId)).betrag; delete TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === e.id).fields.PersonLookupId0LookupId; await ctrl.refresh(); ctrl.navigate("abrechnen");
+    const el = document.querySelector(".tmx-ohneref"); return [!!el && /1 vergangener Einsatz ohne Referent/.test(el.textContent), TMX.abrStand(TMX.u.proj(e.projektLookupId)).betrag < vor, e.id]; });
+  gleich("R6 «Abzurechnen» nennt den vergangenen Einsatz ohne Referent, er zählt nicht zum Betrag", ohneR.slice(0, 2), [true, true]);
+  await p.click(".tmx-ohneref .tmx-klink"); await p.waitForTimeout(150);
+  gleich("R7 der Hinweis führt zum Einsatz im Kalender", [await p.evaluate(() => state.filters.route), await p.evaluate(() => TMX.cal.sel)], ["planen", ohneR[2]]);
+  // Befunde der Gegenprüfung
+  const nT2 = await anzahl(p, "CRMTasks");
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Halb, Klick daneben");
+  await p.evaluate(() => { const p0 = TMX.api.patch; TMX.api.patch = async () => { TMX.api.patch = p0; throw new Error("HTTP 429: zu viele Anfragen"); }; });
+  await p.click("#tmx-form-ok"); await ruhe(p);
+  const halb = [await anzahl(p, "CRMTasks")];
+  await p.evaluate(() => document.getElementById("tm-modal-bd").dispatchEvent(new MouseEvent("click", { bubbles: true }))); await p.waitForTimeout(400); await ruhe(p);
+  gleich("R8 Klick neben das Formular entfernt den halben Eintrag ebenfalls", halb.concat([await anzahl(p, "CRMTasks"), await p.evaluate(() => !TMX.form)]), [nT2 + 1, nT2, true]);
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Fertig gespeichert"); await speichern(p);
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.evaluate(() => ctrl.closeModal()); await p.waitForTimeout(400); await ruhe(p);
+  gleich("R9 ein später geschlossenes Formular löscht keinen fertigen Eintrag", [await anzahl(p, "CRMTasks"), (await letzter(p, "CRMTasks")).Title], [nT2 + 1, "Fertig gespeichert"]);
+  await p.evaluate(() => { TMX.zeit(4, "BeginnTM", "07:45"); TMX.zeit(4, "EndeTM", "16:15"); }); await p.waitForTimeout(900); await ruhe(p);
+  gleich("R10 zweite Uhrzeit, eingegeben während die erste speichert, geht nicht verloren", [(await feld(p, "EinsaetzeTM", 4)).BeginnTM, (await feld(p, "EinsaetzeTM", 4)).EndeTM], ["07:45", "16:15"]);
+  const busy = await p.evaluate(async () => { const l = TMX.run(() => new Promise((r) => setTimeout(r, 60)), ""); const an = document.body.classList.contains("tmx-busy"); await l; return [an, document.body.classList.contains("tmx-busy")]; });
+  gleich("R11 während des Speicherns nimmt die Seite keinen Klick an, danach wieder", busy, [true, false]);
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); await p.fill("#tmx-s-titel", "2026-12-01 Kickoff vorbereiten"); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+  gleich("R12 Bezeichnung, die mit einem Datum beginnt, wird ganz gespeichert", (await feld(p, "PlanElementeTM", rSid)).Title, "2026-12-01 Kickoff vorbereiten");
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); await p.fill("#tmx-s-titel", "2026-12-01 Kickoff durchführen"); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+  gleich("R13 … und eine Änderung hinter dem Datum wird bemerkt", (await feld(p, "PlanElementeTM", rSid)).Title, "2026-12-01 Kickoff durchführen");
+  const ab = await p.evaluate(async () => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => x.id === "4").fields; f.ZusageLeadTM = true; await ctrl.refresh(); const alt = f.PersonLookupId0LookupId;
+    TM_DEMO.lehneAb = true; let m = ""; try { await TMX.api.lookup("EinsaetzeTM", 4, { PersonLookupId0: Number(alt) === 103 ? 102 : 103 }); } catch (e) { m = e.message; } TM_DEMO.lehneAb = false;
+    return [/nicht gespeichert/.test(m), f.ZusageLeadTM === true, f.PersonLookupId0LookupId === alt]; });
+  gleich("R14 lehnt SharePoint die neue Person ab: Fehlermeldung, Person und Zusage bleiben", ab, [true, true, true]);
+  const ausw = await p.evaluate(async () => { ctrl.navigate("auswertung"); const lies = () => document.querySelector(".tmx-umsatz").textContent.replace(/\s/g, ""); const vor = lies();
+    TM_DEMO.db.EinsaetzeTM.forEach((x) => { if (x.fields.PersonLookupId0LookupId && !x.fields.SpesenBerechnet) x.fields.SpesenBerechnet = 77.35; });
+    await ctrl.refresh(); return vor !== lies(); });
+  ok("R15 die Auswertung rechnet die Wegspesen mit", ausw);
+  // Uhrzeit mit der Tastatur: Beginn tippen, mit Tab weiter, Ende tippen, ohne dazwischen zu warten
+  // Deutschschweizer Schreibweise der Uhrzeit (24 Stunden), wie im Browser der Anwender
+  const pAlt = p, kT = await browser.newContext({ locale: "de-CH", viewport: { width: 1440, height: 900 } }); p = await kT.newPage(); await p.goto(U); await p.waitForFunction(() => window.TMX && TMX.bereit, null, { timeout: 15000 });
+  const eT = await p.evaluate(() => { const x = state.enriched.einsaetze.find((y) => Number(y.id) === 1); TMX.calJump(1, h.toDateInput(x.datum)); return 1; }); await p.waitForTimeout(200);
+  // Tab so oft, bis das Feld verlassen ist: Ein Zeitfeld hat je nach Browser zwei oder drei Haltepunkte
+  const tabWeiter = async () => { await p.evaluate(() => { window.__feld = document.activeElement; }); for (let i = 0; i < 5; i++) { await p.keyboard.press("Tab"); if (await p.evaluate(() => document.activeElement !== window.__feld)) return; } };
+  n0 = await logLen(p); await p.locator(".tmx-time input").first().focus(); await p.keyboard.type("0915", { delay: 40 });
+  const beimTippen = (await logLen(p)) - n0; await tabWeiter(); const imEnde = await p.evaluate(() => document.activeElement === document.querySelectorAll(".tmx-time input")[1]);
+  await p.keyboard.type("1645", { delay: 40 }); await tabWeiter(); await p.waitForTimeout(500); await ruhe(p);
+  lg = (await logAb(p, n0)).filter((x) => x.method === "PATCH");
+  gleich("R16 Beginn und Ende hintereinander getippt: beide gespeichert, in einem Schritt, nichts während des Tippens", [beimTippen, imEnde, (await feld(p, "EinsaetzeTM", eT)).BeginnTM, (await feld(p, "EinsaetzeTM", eT)).EndeTM, lg.length], [0, true, "09:15", "16:45", 1]);
+  await p.locator(".tmx-time input").nth(1).fill("08:00"); await tabWeiter(); await p.waitForTimeout(400); await ruhe(p);
+  gleich("R17 Ende vor dem Beginn, Feld mit der Tastatur verlassen: Meldung, die alte Zeit steht wieder im Feld", [/nicht nach dem Beginn/.test(await meldung(p)), (await feld(p, "EinsaetzeTM", eT)).EndeTM, await p.locator(".tmx-time input").nth(1).inputValue()], [true, "16:45", "16:45"]);
+  await kT.close(); p = pAlt;
+  // Handy: Bedienung mit dem Finger
+  const { devices } = require("playwright");
+  const kH = await browser.newContext({ ...devices["iPhone 13"], locale: "de-CH" }), ph = await kH.newPage(); ph.fehler = [];
+  ph.on("pageerror", (e) => ph.fehler.push(e.message)); ph.on("console", (m) => { if (m.type() === "error") ph.fehler.push(m.text()); });
+  await ph.goto(U); await ph.waitForFunction(() => window.TMX && TMX.bereit, null, { timeout: 15000 });
+  const wege = [];
+  for (const [name, route] of [["Firmen", "firmen"], ["Projekte", "projekte"], ["Kalender", "planen"], ["Abrechnung", "abrechnen"], ["Übersicht", "uebersicht"]]) {
+    await ph.locator(".tm-bn-item:visible", { hasText: name }).first().tap(); await ph.waitForTimeout(150);
+    wege.push([await ph.evaluate(() => state.filters.route) === route, await ph.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 1)]); }
+  gleich("P1 Handy: alle fünf Bereiche mit dem Finger erreichbar, nichts ragt seitlich hinaus", wege, Array(5).fill([true, true]));
+  await ph.locator(".tm-bn-item:visible", { hasText: "Projekte" }).first().tap(); await ph.waitForTimeout(150);
+  await ph.locator(".tmx-ptab tbody tr, .tmx-prow, table tbody tr").first().tap(); await ph.waitForTimeout(250);
+  ok("P2 Handy: Tippen auf ein Projekt öffnet das Projekt", await ph.evaluate(() => !!document.querySelector(".pd-main") && !!state.selection.projektId));
+  await ph.evaluate(() => TMX.aktOpen({ firmaId: 7 })); await ph.waitForTimeout(150);
+  const fo = await ph.evaluate(() => { const m = document.querySelector(".tmx-modal"), b = document.getElementById("tmx-form-ok").getBoundingClientRect(), r = m.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth + 1, b.bottom <= innerHeight + 1 || m.scrollHeight > m.clientHeight || !!m.querySelector(".tmx-modal-b")]; });
+  gleich("P3 Handy: Formular passt in die Breite, «Speichern» ist erreichbar", fo, [true, true]);
+  await ph.locator('.tmx-modal-f .tmx-btn:has-text("Abbrechen")').tap(); await ph.waitForTimeout(150);
+  gleich("P4 Handy: keine Fehlermeldung des Browsers", ph.fehler, []);
+  await kH.close();
+  await p.close();
+
+  // Speicherprobe: spielt jede Schreibart durch und räumt wieder auf
+  p = await oeffne("");
+  const dbVor = await p.evaluate(() => JSON.stringify(Object.keys(TM_DEMO.db).map((l) => [l, TM_DEMO.db[l].length])));
+  await p.evaluate(() => TMX.probeOpen()); await p.click("#tmx-probe-ok"); await p.waitForFunction(() => !!TMX.probeErgebnis, null, { timeout: 20000 }); await ruhe(p);
+  const pe = await p.evaluate(() => ({ gut: TMX.probeErgebnis.gut, schlecht: TMX.probeErgebnis.schlecht, aus: TMX.probeErgebnis.aus, fehler: TMX.probeErgebnis.res.filter((r) => r.ok === false) }));
+  gleich("T1 Speicherprobe: alle Schritte bestehen, keiner wird ausgelassen", [pe.schlecht, pe.aus, pe.fehler], [0, 0, []]); ok("T1a die Probe umfasst mindestens 15 Schritte", pe.gut >= 15, pe.gut);
+  gleich("T2 nach der Probe ist jede Liste wieder gleich lang", await p.evaluate(() => JSON.stringify(Object.keys(TM_DEMO.db).map((l) => [l, TM_DEMO.db[l].length]))), dbVor);
+  ok("T3 das Ergebnis steht im Dialog und lässt sich als Text weitergeben", await p.evaluate(() => /Alle \d+ Schritte bestanden/.test(document.querySelector(".tmx-modal").textContent) && /OK +Firma anlegen/.test(TMX.probeText())));
+  await p.evaluate(() => TMX.close());
+  // Ein Fehler von SharePoint erscheint im Ergebnis, und es wird trotzdem aufgeräumt
+  await p.evaluate(() => { TMX.probeErgebnis = null; const l0 = TMX.api.lookup; TMX.api.lookup = async (list, id, v) => { if ("PersonLookupId0" in v && !v.PersonLookupId0) throw new Error("SharePoint hat die Änderung nicht gespeichert (PersonLookupId0)."); return l0(list, id, v); }; });
+  await p.evaluate(() => TMX.probeOpen()); await p.click("#tmx-probe-ok"); await p.waitForFunction(() => !!TMX.probeErgebnis, null, { timeout: 20000 }); await ruhe(p);
+  gleich("T4 scheitert ein Schritt, nennt die Probe ihn und räumt trotzdem auf", [await p.evaluate(() => TMX.probeErgebnis.res.filter((r) => r.ok === false).map((r) => r.name)), await p.evaluate(() => JSON.stringify(Object.keys(TM_DEMO.db).map((l) => [l, TM_DEMO.db[l].length])))], [["Einsatz: Referent wieder entfernen"], dbVor]);
+  gleich("T5 keine Fehler in der Konsole (ausser der Nachfrage, ob die gelöschten Einträge weg sind)", p.fehler.filter((f) => !/status: 404/.test(f)), []);
+  await p.close();
+  p = await oeffne("?nurlesen=1"); n0 = await logLen(p); await p.evaluate(() => TMX.probeOpen());
+  ok("T6 im schreibgeschützten Pilot startet die Probe nicht", await p.evaluate(() => /gesperrt/.test(document.querySelector(".tmx-modal").textContent) && !document.getElementById("tmx-probe-ok")) && (await logLen(p)) === n0);
+  await p.close();
+  p = await oeffne("?felder=aus"); await p.evaluate(() => TMX.probeOpen()); await p.click("#tmx-probe-ok"); await p.waitForFunction(() => !!TMX.probeErgebnis, null, { timeout: 20000 }); await ruhe(p);
+  gleich("T7 ohne die neuen Felder: nichts scheitert, die neuen Teile sind ausgelassen", await p.evaluate(() => [TMX.probeErgebnis.schlecht, TMX.probeErgebnis.aus >= 4]), [0, true]);
+  await p.close();
+
   console.log("B. Ohne die neuen Felder (Zustand vor den Anpassungen in SharePoint)");
   p = await oeffne("?felder=aus");
   gleich("L1 neue Teile sind aus, «ohne Referent» bleibt möglich", await p.evaluate(() => TMX.feat), { zeiten: false, zusagen: false, notizProjekte: false, richtwert: false, aufgaben: false, plan: false, leadOffen: true });
@@ -761,7 +901,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("EP3 im Fenster zugeteilt: gespeichert, das Fenster zeigt den neuen Stand, der Plan dahinter auch", [(await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, (await logLen(p)) > nE, await p.evaluate(() => { const m = document.querySelector(".tmx-einsatz"); return !!m && /Sara Vogt/.test(m.textContent) && !m.querySelector(".tmx-openbox"); }), await p.evaluate((d) => document.querySelector('#tmx-pp .tmx-g-e[data-d="' + d + '"]').classList.contains("open"), e12.d)], ["103", true, true, false]);
   await p.click('.tmx-einsatz .tmx-btn.blue:has-text("Zusage bestätigen")'); await ruhe(p); await warte();
   gleich("EP4 Zusage im Fenster bestätigt", [(await feld(p, "EinsaetzeTM", 12)).ZusageLeadTM, await p.evaluate(() => /zurücksetzen/.test(document.querySelector(".tmx-einsatz .tmx-btn.blue").textContent))], [true, true]);
-  await p.fill(".tmx-einsatz .tmx-time input >> nth=0", "09:15"); await p.dispatchEvent(".tmx-einsatz .tmx-time input >> nth=0", "change"); await ruhe(p); await warte();
+  await p.fill(".tmx-einsatz .tmx-time input >> nth=0", "09:15"); await p.locator(".tmx-einsatz .tmx-time input").first().blur(); await p.waitForTimeout(60); await ruhe(p); await warte();
   gleich("EP5 Uhrzeit im Fenster gesetzt", [(await feld(p, "EinsaetzeTM", 12)).BeginnTM, await p.evaluate(() => document.querySelector(".tmx-einsatz .tmx-time input").value)], ["09:15", "09:15"]);
   await p.click("#tmx-e-bearb"); await warte();
   gleich("EP6 «Bearbeiten» öffnet das bestehende Formular mit diesem Einsatz", await p.evaluate(() => { const f = document.getElementById("einsatz-form"); return [!!f, f ? f.querySelector('[name="projektLookupId"]').value : ""]; }), [true, "41"]); await p.evaluate(() => ctrl.closeModal()); await warte();
@@ -1014,6 +1154,343 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await sicht("export-kalender", () => TMX.calExport()); await p.evaluate(() => TMX.close());
     gleich("O2 nichts ragt seitlich hinaus (" + w + " px)", breit, []); gleich("O3 keine Fehler (" + w + " px)", p.fehler, []);
     await p.close();
+  }
+
+  // ═══ S. Absicherung der Abrechnung und der bestehenden Formulare ══════
+  // Nachtests zu den Befunden der externen Prüfung vom 6. Dezember 2026 (Nummern in Klammern)
+  console.log("S. Absicherung: Abrechnung und bestehende Formulare");
+  {
+    p = await oeffne("");
+    await p.evaluate(() => { window.confirm = () => true; window.__pdf = []; ctrl.generateAbrechnungPDF = async (...a) => { window.__pdf.push(a); }; });
+    const setze = (form, werte) => p.evaluate(([f, w]) => { const el = document.getElementById(f); Object.keys(w).forEach((k) => { const i = el.querySelector('[name="' + k + '"]'); i.value = w[k]; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); }); }, [form, werte]);
+    const frei = async () => { await p.waitForFunction(() => !document.body.classList.contains("tmx-busy"), null, { timeout: 10000 }); await ruhe(p); await p.waitForTimeout(250); };
+    const ab = async (form) => { await p.evaluate((f) => document.getElementById(f).requestSubmit(), form); await p.waitForTimeout(700); await frei(); };
+    const offen = () => p.evaluate(() => !!document.querySelector("#tm-modal-bd form"));
+    const hinweis = () => p.evaluate(() => (document.getElementById("tmx-sicher-err") || document.getElementById("ef-inline-err") || {}).textContent || "");
+    const zu = () => p.evaluate(() => ctrl.closeModal());
+    const gestern = await p.evaluate(() => TMX.u.add(TMX.u.today(), -1));
+    const neuP = async (titel, mehr) => { await p.evaluate(() => ctrl.openProjektForm(null)); await setze("projekt-form", Object.assign({ title: titel, firmaLookupId: "7", ansprechpartnerLookupId: "201", ansatzEinsatz: "2400", ansatzHalbtag: "1400", ansatzStunde: "200", ansatzKonzeption: "1800", kmZumKunden: "95", ansatzKmSpesen: "0.7" }, mehr || {})); await ab("projekt-form"); return Number((await letzter(p, "ProjekteTM")).id); };
+    const neuE = async (pid, kat, werte) => { await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pid); await p.click('#einsatz-form button:text-is("' + kat + '")'); await setze("einsatz-form", Object.assign({ datum: gestern, titel: "Sicher", personLookupId: "102" }, werte || {})); await ab("einsatz-form"); return Number((await letzter(p, "EinsaetzeTM")).id); };
+    const pid = await neuP("Sicherungsprojekt");
+    const e1 = await neuE(pid, "Einsatz (Tag)", { titel: "Sicher 1" }), e2 = await neuE(pid, "Einsatz (Tag)", { titel: "Sicher 2" });
+    if (!pid || !e1 || e1 === e2) throw new Error("Vorbereitung Block S gescheitert: " + (await meldung(p)));
+    const abrechnen = async () => { await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150); await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei(); };
+    const eF = (id) => feld(p, "EinsaetzeTM", id);
+
+    // (02) Eine Position lässt sich nicht verknüpfen
+    let nA = await anzahl(p, "AbrechnungenTM");
+    await p.evaluate((id) => { const f0 = tmApi.patchLookups; tmApi.patchLookups = async (l, i, v) => { if (l === "EinsaetzeTM" && Number(i) === id) { tmApi.patchLookups = f0; throw new Error("HTTP 503"); } return f0(l, i, v); }; }, e1);
+    await abrechnen();
+    gleich("S1 (02) Abrechnen scheitert an einer Position: kein Beleg, kein PDF, beide Einsätze wie vorher, klare Meldung",
+      [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => window.__pdf.length), (await eF(e1)).Abrechnung !== "abgerechnet", (await eF(e2)).Abrechnung !== "abgerechnet", !(await eF(e1)).AbrechnungLookupID0LookupId, !(await eF(e2)).AbrechnungLookupID0LookupId, /nicht erstellt.*nichts verändert/.test(await meldung(p))], [nA, 0, true, true, true, true, true]);
+    // (06) SharePoint lehnt die Verknüpfung ab und antwortet trotzdem mit «in Ordnung»
+    await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await abrechnen(); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S2 (06) abgelehnte Verknüpfung beim Abrechnen: kein Beleg, kein PDF", [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => window.__pdf.length), (await eF(e1)).Abrechnung !== "abgerechnet"], [nA, 0, true]);
+    // (03) Doppelklick
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.evaluate(() => { const b = document.querySelector(".ae-btn-s"); b.click(); b.click(); }); await p.waitForTimeout(400); await frei();
+    const aid = Number((await letzter(p, "AbrechnungenTM")).id);
+    gleich("S3 (02, 03) Wiederholung mit Doppelklick: genau ein Beleg, beide Einsätze zeigen auf ihn, ein PDF mit beiden",
+      [await anzahl(p, "AbrechnungenTM"), (await eF(e1)).AbrechnungLookupID0LookupId, (await eF(e2)).AbrechnungLookupID0LookupId, await p.evaluate(() => [window.__pdf.length, window.__pdf[0][1].length]), await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aid)], [nA + 1, String(aid), String(aid), [1, 2], 4800]);
+    // (03) zwei Sitzungen: Die Position wurde inzwischen von jemand anderem abgerechnet
+    const e3 = await neuE(pid, "Einsatz (Tag)", { titel: "Sicher 3" });
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "abgerechnet"; }, e3);
+    await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei();
+    gleich("S4 (03) inzwischen von jemand anderem abgerechnet: kein zweiter Beleg, Hinweis", [await anzahl(p, "AbrechnungenTM"), /inzwischen abgerechnet/.test(await meldung(p))], [nA + 1, true]);
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "offen"; return ctrl.refresh(); }, e3);
+
+    // (04) Abgerechnete Position ist geschützt
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e1); await setze("einsatz-form", { betragFinal: "999" }); await ab("einsatz-form");
+    gleich("S5 (04) abgerechneter Einsatz lässt sich nicht ändern", [/steht auf einer Abrechnung/.test(await hinweis()), (await eF(e1)).BetragFinal === undefined, await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aid)], [true, true, 4800]);
+    await zu(); const nE = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.deleteEinsatz(i), e1); await p.waitForTimeout(300); await frei();
+    gleich("S6 (04) abgerechneter Einsatz lässt sich nicht löschen, der Beleg bleibt bei CHF 4’800", [await anzahl(p, "EinsaetzeTM"), /steht auf einer Abrechnung/.test(await meldung(p)), await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aid)], [nE, true, 4800]);
+
+    // (05) Abrechnung löschen, das Zurücksetzen einer Position scheitert
+    await p.evaluate((id) => { const f0 = tmApi.patch; tmApi.patch = async (l, i, f) => { if (l === "EinsaetzeTM" && Number(i) === id) { tmApi.patch = f0; throw new Error("HTTP 503"); } return f0(l, i, f); }; }, e1);
+    await p.evaluate((i) => ctrl.deleteAbrechnung(i), aid); await p.waitForTimeout(300); await frei();
+    gleich("S7 (05) Löschen scheitert an einer Position: der Beleg bleibt, Meldung nennt den Grund", [await anzahl(p, "AbrechnungenTM"), /nicht gelöscht/.test(await meldung(p)), (await eF(e1)).AbrechnungLookupID0LookupId], [nA + 1, true, String(aid)]);
+    await p.evaluate((i) => ctrl.deleteAbrechnung(i), aid); await p.waitForTimeout(300); await frei();
+    gleich("S8 (05) Wiederholung: Beleg weg, beide Einsätze offen und ohne Verweis", [await anzahl(p, "AbrechnungenTM"), (await eF(e1)).Abrechnung, (await eF(e2)).Abrechnung, !(await eF(e1)).AbrechnungLookupID0LookupId, !(await eF(e2)).AbrechnungLookupID0LookupId], [nA, "offen", "offen", true, true]);
+
+    // (19) Datum der Abrechnung übersteht den Reiterwechsel
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.fill("#ae-datum", "2025-03-05"); await p.evaluate((i) => ctrl.aeSetTab("konzeption", i), pid); await p.waitForTimeout(100); await p.evaluate((i) => ctrl.aeSetTab("einsaetze", i), pid); await p.waitForTimeout(100);
+    gleich("S9 (19) das gewählte Datum der Abrechnung bleibt beim Wechsel des Reiters", await p.inputValue("#ae-datum"), "2025-03-05");
+
+    // (06, 16) Neues Projekt, SharePoint lehnt Firma und Ansprechperson ab
+    const nP = await anzahl(p, "ProjekteTM");
+    await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await neuP("Abgelehnt"); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S10 (06, 16) abgelehnte Firma beim neuen Projekt: Formular bleibt offen, Fehler sichtbar, kein halbes Projekt bleibt zurück", [await offen(), /Nicht gespeichert.*nichts angelegt/.test(await hinweis()), await anzahl(p, "ProjekteTM")], [true, true, nP]);
+    await ab("projekt-form");
+    gleich("S11 (16) zweiter Versuch: genau ein Projekt, mit Firma und Ansprechperson", [await anzahl(p, "ProjekteTM"), (await letzter(p, "ProjekteTM")).FirmaLookupIdLookupId, (await letzter(p, "ProjekteTM")).Title], [nP + 1, "7", "Abgelehnt"]);
+    // (06) Referent im bestehenden Einsatz wechseln, SharePoint lehnt ab
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { personLookupId: "103" }); await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await ab("einsatz-form"); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S12 (06) abgelehnter Referent: keine Erfolgsmeldung, Formular bleibt offen, die Person ist die alte", [await offen(), /gespeichert\.$/.test(await meldung(p)), (await eF(e3)).PersonLookupId0LookupId], [true, false, "102"]);
+    await zu();
+
+    // (08) Mengen
+    const nE2 = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pid); await p.click('#einsatz-form button:text-is("Stunde")'); await setze("einsatz-form", { datum: gestern, titel: "Minus", personLookupId: "102", dauerStunden: "-2" }); await p.click(".ef-btn-s"); await p.waitForTimeout(600); await frei(); // der Knopf «Speichern» umgeht die Prüfung des Browsers
+    gleich("S13 (08) negative Stunden werden abgewiesen, nichts wird angelegt", [/grösser als 0/.test(await hinweis()), await anzahl(p, "EinsaetzeTM")], [true, nE2]);
+    await zu();
+
+    // (09) Co-Referent entfernen
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.CoPersonLookupIdLookupId = "104"; f.CoBetragBerechnet = 1200; f.ZusageCoLeadTM = true; return ctrl.refresh(); }, e3);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { coPersonLookupId: "" }); await ab("einsatz-form");
+    let f3 = await eF(e3);
+    gleich("S14 (09) Co-Referent entfernt: Person, Co-Betrag und Co-Zusage sind weg, der Lead bleibt", [!f3.CoPersonLookupIdLookupId, f3.CoBetragBerechnet == null, !f3.ZusageCoLeadTM, f3.PersonLookupId0LookupId, await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, e3)], [true, true, true, "102", 2400]);
+
+    // (10) Betrag von Hand zurücksetzen, 0 bleibt unterscheidbar
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { betragFinal: "375" }); await ab("einsatz-form");
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { betragFinal: "" }); await ab("einsatz-form");
+    gleich("S15 (10) Betrag von Hand geleert: es gilt wieder der berechnete Betrag", [(await eF(e3)).BetragFinal == null, await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, e3)], [true, 2400]);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { betragFinal: "0" }); await ab("einsatz-form");
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); const zeigt0 = await p.inputValue('#einsatz-form [name="betragFinal"]'); await setze("einsatz-form", { ort: "Gossau" }); await ab("einsatz-form");
+    gleich("S16 (10) ein bewusst gesetzter Betrag 0 steht im Feld und übersteht ein späteres Bearbeiten", [zeigt0, (await eF(e3)).BetragFinal, (await eF(e3)).Ort], ["0", 0, "Gossau"]);
+    // (27) Text leeren
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { ort: "", betragFinal: "" }); await ab("einsatz-form");
+    gleich("S17 (27) Ort im Einsatz geleert und gespeichert: das Feld ist leer", (await eF(e3)).Ort == null, true);
+    await p.evaluate((i) => ctrl.openProjektForm(i), pid); let n0s = await logLen(p); await ab("projekt-form");
+    gleich("S18 (27) Projekt unverändert gespeichert: nichts wird geleert", [(await logAb(p, n0s)).filter((x) => x.body && Object.values(x.body).some((v) => v === null)).length, (await feld(p, "ProjekteTM", pid)).AnsatzStunde, (await feld(p, "ProjekteTM", pid)).KmZumKunden], [0, 200, 95]);
+    await p.evaluate((i) => ctrl.openProjektForm(i), pid); await setze("projekt-form", { ansatzStunde: "", kmZumKunden: "0" }); await ab("projekt-form");
+    gleich("S19 (27) Ansatz im Projekt geleert, Kilometer auf 0: «leer» und «0» bleiben verschieden, der Rest bleibt", [(await feld(p, "ProjekteTM", pid)).AnsatzStunde == null, (await feld(p, "ProjekteTM", pid)).KmZumKunden, (await feld(p, "ProjekteTM", pid)).AnsatzEinsatz], [true, 0, 2400]);
+
+    // Zusatzfund: mehrtägiger Einsatz behält Dauer und Betrag beim Bearbeiten
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.DauerTage = 3; f.BetragBerechnet = 7200; return ctrl.refresh(); }, e3);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { ort: "Rapperswil" }); await ab("einsatz-form");
+    gleich("S20 mehrtägiger Einsatz: nur der Ort geändert, Dauer und Betrag bleiben", [(await eF(e3)).Ort, (await eF(e3)).DauerTage, (await eF(e3)).BetragBerechnet], ["Rapperswil", 3, 7200]);
+
+    // (23) Einsatz ohne Lead ändern
+    await p.evaluate((i) => { delete TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields.PersonLookupId0LookupId; return ctrl.refresh(); }, e3);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { ort: "Uzwil" }); await ab("einsatz-form");
+    gleich("S21 (23) Einsatz ohne Lead: Ort ändern geht, ohne «Lead noch offen» nochmals zu wählen", [(await eF(e3)).Ort, await offen()], ["Uzwil", false]);
+    const nE3 = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pid); await p.click('#einsatz-form button:text-is("Einsatz (Tag)")'); await setze("einsatz-form", { datum: gestern, titel: "Ohne Person", personLookupId: "" }); await ab("einsatz-form");
+    gleich("S22 (23) ein neuer Einsatz ohne Person wird weiterhin abgewiesen", [await anzahl(p, "EinsaetzeTM"), await offen()], [nE3, true]);
+    await zu();
+
+    // (07) Entscheid: Bei einer Absage fallen die Wegspesen weg
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.SpesenBerechnet = 66.5; return ctrl.refresh(); }, e2);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e2); const wegVor = await p.evaluate(() => document.getElementById("ef-weg-btn").classList.contains("on"));
+    await p.evaluate(() => [...document.querySelectorAll(".ef-st-btn")].find((b) => /Kostenfolge/i.test(b.textContent)).click()); const wegNach = await p.evaluate(() => document.getElementById("ef-weg-btn").classList.contains("on")); await ab("einsatz-form");
+    gleich("S26 (07) Absage mit Kostenfolge: die Wegspesen schalten aus und werden mit 0 gespeichert, das Honorar bleibt", [wegVor, wegNach, (await eF(e2)).SpesenBerechnet, /kostenfolge/i.test((await eF(e2)).Status), await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, e2)], [true, false, 0, true, 2400]);
+    // (18) Entscheid: Absage mit Kostenfolge zählt zu «abzurechnen», eine kostenlose Absage nirgends
+    await p.evaluate((i) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields.Status = "abgesagt"; return ctrl.refresh(); }, e1);
+    await p.evaluate((i) => ctrl.openProjekt(i), pid); await p.waitForTimeout(200);
+    gleich("S27 (18) Kennzahlen des Projekts: «Total» ohne die kostenlose Absage, «Offen / abzurechnen» mit der Absage mit Kostenfolge",
+      await p.evaluate((i) => { const pr = state.enriched.projekte.find((x) => x.id === i), k = [...document.querySelectorAll(".pd-kpi")].find((x) => /Offen \/ abzurechnen/.test(x.textContent)); return [pr.totalEinsaetze, k.querySelector(".pd-kpi-val").textContent.replace(/[^0-9.]/g, ""), TMX.abrStand(pr).betrag]; }, pid), [9600, "9600.00", 2400]);
+    await p.evaluate((i) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields.Status = ""; return ctrl.refresh(); }, e1);
+    // (12, 30) Entscheid: Ein neuer Ansatz gilt für neue Einsätze, bestehende behalten ihren Betrag
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.AnsatzEinsatz = 3000; return ctrl.refresh(); }, pid);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e1); await setze("einsatz-form", { ort: "Flawil" }); await ab("einsatz-form");
+    const eNeu = await neuE(pid, "Einsatz (Tag)", { titel: "Nach Tarifwechsel" });
+    gleich("S28 (12, 30) Ansatz von 2400 auf 3000: bestehender Einsatz bleibt nach dem Bearbeiten bei 2400, ein neuer bekommt 3000", [(await eF(e1)).Ort, (await eF(e1)).BetragBerechnet, (await eF(eNeu)).BetragBerechnet], ["Flawil", 2400, 3000]);
+    // (11) Projekt erst im Formular gewählt
+    await p.evaluate(() => ctrl.openEinsatzForm(null)); await p.evaluate(() => { const s = document.querySelector('#einsatz-form select[name="projektLookupId"]'); s.value = "41"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    gleich("S29 (11) Projekt im Formular gewählt: zu den Kilometern des Projekts steht auch der Betrag", await p.evaluate(() => [document.getElementById("ef-km-inp").value, document.getElementById("ef-sp-ber").value]), ["4", "2.8"]);
+    await zu();
+    // (20) Kategorien
+    gleich("S30 (20) «Halbtag» gibt es nur mit eigenem Ansatz, und auch ohne Tagesansatz", await p.evaluate(() => [h.kategorien({ ansatzHalbtag: 1400 }), h.kategorien({ ansatzEinsatz: 2400 }), h.kategorien({ ansatzEinsatz: 2400, ansatzHalbtag: 1400, ansatzStunde: 200 })]), [["Einsatz (Halbtag)"], ["Einsatz (Tag)"], ["Einsatz (Tag)", "Einsatz (Halbtag)", "Stunde"]]);
+    // (21) Personensuche
+    await p.evaluate((i) => ctrl.openProjektForm(i), pid);
+    gleich("S31 (21) Personensuche mit halbem Namen verlassen: es steht wieder die gewählte Person im Feld", await p.evaluate(() => { const w = [...document.querySelectorAll("#projekt-form .tm-typeahead")].find((x) => x.querySelector(".tm-ta-val").value === "201"), inp = w.querySelector(".tm-typeahead-input"), name = inp.value; inp.value = "Amm"; h.taClose(inp); return [inp.value === name, name.length > 3, w.querySelector(".tm-ta-val").value]; }), [true, true, "201"]);
+    await zu();
+    // (22) Entscheid: Uhrzeiten im Outlook-Export
+    gleich("S32 (22) Outlook-Export: mit Beginn und Ende als Termin mit Uhrzeit, ohne Uhrzeit weiterhin ganztägig",
+      await p.evaluate(async ([a, b]) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === a).fields; f.BeginnTM = "08:30"; f.EndeTM = "17:00"; await ctrl.refresh(); const tag = h.toDateInput(f.Datum).replace(/-/g, ""), en = (i) => tmIcs.buildEvent(state.enriched.einsaetze.find((e) => e.id === i));
+        return [en(a).includes("DTSTART:" + tag + "T083000"), en(a).includes("DTEND:" + tag + "T170000"), /DTSTART;VALUE=DATE:\d{8}/.test(en(b))]; }, [e1, eNeu]), [true, true, true]);
+    // (33) Archiviertes Projekt mit offenem Betrag
+    gleich("S33 (33) archiviertes Projekt mit offenem Betrag bleibt unter «Abzurechnen» sichtbar und ist gekennzeichnet", await p.evaluate(async (i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = true; await ctrl.refresh(); ctrl.navigate("abrechnen");
+      const z = [...document.querySelectorAll(".tmx-atab.bereit tbody tr")].find((r) => /Sicherungsprojekt/.test(r.textContent)); return [!!z, !!z && /archiviert/.test(z.textContent)]; }, pid), [true, true]);
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = false; return ctrl.refresh(); }, pid);
+    // (24) Planschritt löschen: die Pendenz verliert den Bezug
+    const [sidS, tidS] = await p.evaluate(async (i) => { TM_DEMO.db.PlanElementeTM.push({ id: "9500", fields: { id: "9500", Title: "Schritt S", ProjektId: i, Art: "Arbeitspaket", Spur: "Präsenz" } }); TM_DEMO.db.ProjektaufgabenTM.push({ id: "9501", fields: { id: "9501", Title: "Pendenz S", ProjektId: i, PlanElementId: 9500 } }); await ctrl.refresh(); return [9500, 9501]; }, pid);
+    await p.evaluate((i) => TMX.stepOpen(i), sidS); await p.evaluate(() => TMX.stepDel()); await p.waitForTimeout(500); await frei();
+    gleich("S34 (24) Planschritt gelöscht: die Pendenz bleibt und verweist nicht mehr auf ihn", [await p.evaluate((i) => TM_DEMO.db.PlanElementeTM.some((x) => Number(x.id) === i), sidS), (await feld(p, "ProjektaufgabenTM", tidS)).PlanElementId == null], [false, true]);
+    // (31) PDF ohne HTML-Zeichen
+    { const lib = (() => { try { return fs.readFileSync(path.join(__dirname, "node_modules", "jspdf/dist/jspdf.umd.min.js")).toString(); } catch (e) { return null; } })();
+      if (lib) { await p.addScriptTag({ content: lib });
+        gleich("S35 (31) PDF: «&» im Projektnamen steht als «&», nicht als «&amp;»", await p.evaluate(() => { const d = new window.jspdf.jsPDF(); d.text("Test &amp; Kunden &lt;A&gt;", 10, 10); const o = d.output(); return [o.includes("Test & Kunden <A>"), o.includes("&amp;"), !!window.jspdf.jsPDF.API]; }), [true, false, true]); }
+      else console.log("  (PDF-Text nicht geprüft: Bibliothek fehlt. Einmal «npm install» im Ordner tests/ ausführen.)"); }
+
+    // Befunde der Gegenprüfung zu diesem Modul
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "abgerechnet"; }, eNeu);
+    await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei();
+    const nA2 = await anzahl(p, "AbrechnungenTM"), gewaehlt = await p.evaluate((id) => state.ui.aeSelected.einsaetze.has(id), eNeu);
+    await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei();
+    gleich("S36 nach «inzwischen abgerechnet» fällt die Position aus der Auswahl, der zweite Klick rechnet den Rest ab", [gewaehlt, await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => document.body.classList.contains("tmx-busy"))], [false, nA2 + 1, false]);
+    await p.evaluate((i) => ctrl.deleteAbrechnung(Number(TM_DEMO.db.AbrechnungenTM[TM_DEMO.db.AbrechnungenTM.length - 1].id)), 0); await p.waitForTimeout(300); await frei();
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "offen"; return ctrl.refresh(); }, eNeu);
+    // PDF-Bibliothek antwortet nicht: Die Seite bleibt bedienbar
+    await p.evaluate(() => { window.__pdf0 = ctrl.generateAbrechnungPDF; ctrl.generateAbrechnungPDF = () => new Promise(() => {}); });
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150); await p.click(".ae-btn-s"); await p.waitForTimeout(1200);
+    gleich("S37 hängt das PDF, ist die Abrechnung trotzdem gespeichert und die Seite nicht gesperrt", [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => document.body.classList.contains("tmx-busy"))], [nA2 + 1, false]);
+    await p.evaluate(() => { ctrl.generateAbrechnungPDF = window.__pdf0; });
+    await p.evaluate(() => ctrl.deleteAbrechnung(Number(TM_DEMO.db.AbrechnungenTM[TM_DEMO.db.AbrechnungenTM.length - 1].id))); await p.waitForTimeout(300); await frei();
+    // gespeicherter Betrag 0 wird neu gerechnet, ein Tippfehler leert nichts
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.BetragBerechnet = 0; return ctrl.refresh(); }, eNeu);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await setze("einsatz-form", { ort: "Null" }); await ab("einsatz-form");
+    gleich("S38 ein gespeicherter Betrag 0 gilt nicht als vereinbart und wird neu gerechnet", (await eF(eNeu)).BetragBerechnet, 3000);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await setze("einsatz-form", { betragFinal: "1999" }); await ab("einsatz-form");
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await p.locator('#einsatz-form [name="betragFinal"]').focus(); await p.keyboard.press("Control+A"); await p.keyboard.type("2100e"); await p.click(".ef-btn-s"); await p.waitForTimeout(600); await frei();
+    gleich("S39 Tippfehler im Betragsfeld («2100e»): Hinweis, der bisherige Betrag bleibt", [/gültige Zahl/.test(await hinweis()), (await eF(eNeu)).BetragFinal], [true, 1999]);
+    await zu();
+    // Absage an und wieder aus: Wegspesen kommen zurück
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.SpesenBerechnet = 7; return ctrl.refresh(); }, eNeu);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); const kmVor = await p.inputValue("#ef-km-inp");
+    await p.evaluate(() => { const b = [...document.querySelectorAll(".ef-st-btn")].find((x) => /Kostenfolge/i.test(x.textContent)); b.click(); b.click(); }); const kmNach = await p.inputValue("#ef-km-inp"); await ab("einsatz-form");
+    gleich("S40 Absage gewählt und wieder abgewählt: Kilometer und Wegspesen sind wieder da", [kmNach === kmVor && kmVor !== "", (await eF(eNeu)).SpesenBerechnet], [true, 7]);
+    // Co entfernen, SharePoint lehnt ab: Der Co-Betrag bleibt beim Co
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.CoPersonLookupIdLookupId = "104"; f.CoBetragBerechnet = 1200; return ctrl.refresh(); }, eNeu);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eNeu); await setze("einsatz-form", { coPersonLookupId: "" }); await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await ab("einsatz-form"); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S41 Co entfernen, SharePoint lehnt ab: Co-Person und Co-Betrag bleiben zusammen stehen", [(await eF(eNeu)).CoPersonLookupIdLookupId, (await eF(eNeu)).CoBetragBerechnet, await offen()], ["104", 1200, true]);
+    await zu();
+    // Einsatz in einem archivierten Projekt bleibt beim Bearbeiten dort
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = true; return ctrl.refresh(); }, pid);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e1); await setze("einsatz-form", { ort: "Archiv" }); await ab("einsatz-form");
+    gleich("S42 Einsatz in archiviertem Projekt: nur der Ort geändert, das Projekt bleibt", [(await eF(e1)).Ort, (await eF(e1)).ProjektLookupIdLookupId], ["Archiv", String(pid)]);
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = false; return ctrl.refresh(); }, pid);
+    // Auswahllisten laden scheitert: keine falsche Meldung «alter Stand»
+    const m429 = await p.evaluate(async () => { const g0 = tmApi.loadChoices; tmApi.loadChoices = async () => { window.debug.err("loadChoices", new Error("HTTP 429")); }; await TMX.run(async () => {}, "Gespeichert."); tmApi.loadChoices = g0; return document.getElementById("global-message").textContent; });
+    ok("S43 scheitert nur das Laden der Auswahllisten, heisst es nicht «alter Stand»", !/nicht neu geladen/.test(m429), m429);
+
+    // (14) Projekt löschen: die Marke in den Notizen geht mit
+    const nid = await p.evaluate((i) => { const h0 = TM_DEMO.db.CRMHistory[0]; h0.fields.TMProjektIds = ";41;" + i + ";"; return ctrl.refresh().then(() => Number(h0.id)); }, pid);
+    await p.evaluate((i) => ctrl._deleteProjektConfirmed(i), pid); await p.waitForTimeout(600); await frei();
+    gleich("S23 (14) Projekt gelöscht: die Notiz bleibt, seine Marke ist weg, die andere bleibt", [await p.evaluate((i) => !TM_DEMO.db.ProjekteTM.some((x) => Number(x.id) === i), pid), (await feld(p, "CRMHistory", nid)).TMProjektIds], [true, ";41;"]);
+
+    // (29) Neuladen scheitert nach dem Speichern
+    const erg = await p.evaluate(async () => { const g0 = tmApi.getItems; tmApi.getItems = async () => { throw new Error("HTTP 503"); }; await TMX.run(async () => {}, "Gespeichert."); tmApi.getItems = g0; const m = document.getElementById("global-message").textContent; await ctrl.refresh(); return m; });
+    ok("S24 (29) scheitert das Neuladen nach dem Speichern, steht das da statt einer Erfolgsmeldung", /nicht neu geladen/.test(erg) && !/^Gespeichert/.test(erg), erg);
+    // (35) Konsole ohne Inhalte
+    const zeilen = []; p.on("console", (m) => zeilen.push(m.text()));
+    await p.evaluate(() => TMX.api.patch("CRMHistory", Number(TM_DEMO.db.CRMHistory[0].id), { Notizen: "GEHEIM Gesprächsnotiz 4711" })); await p.waitForTimeout(100);
+    gleich("S25 (35) die Konsole des Browsers enthält den Text der Notiz nicht", [zeilen.some((z) => /4711/.test(z)), zeilen.some((z) => /\[TM\]/.test(z))], [false, true]);
+    gleich("S-Ende keine Fehler in der Konsole", p.fehler.filter((f) => !/503|TM ERROR|Failed to load/.test(f)), []);
+    await p.close();
+  }
+
+  // ═══ M. Bestehende Funktionen in der neuen Fassung ════════════════════
+  // Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Excel- und Kalender-Export: Programmteile der bestehenden App, hier im Pilot geprüft.
+  console.log("M. Bestehende Funktionen in der neuen Fassung");
+  {
+    const lib = (n) => { try { return fs.readFileSync(path.join(__dirname, "node_modules", n)); } catch (e) { return null; } };
+    const jspdf = lib("jspdf/dist/jspdf.umd.min.js"), autot = lib("jspdf-autotable/dist/jspdf.plugin.autotable.min.js"), xlsx = lib("xlsx/dist/xlsx.full.min.js");
+    p = await oeffne("");
+    await p.route(/cdnjs\.cloudflare\.com.*jspdf\.umd/, (r) => jspdf ? r.fulfill({ contentType: "text/javascript", body: jspdf }) : r.abort());
+    await p.route(/cdnjs\.cloudflare\.com.*autotable/, (r) => autot ? r.fulfill({ contentType: "text/javascript", body: autot }) : r.abort());
+    const setze = (form, werte) => p.evaluate(([f, w]) => { const el = document.getElementById(f); Object.keys(w).forEach((k) => { const i = el.querySelector('[name="' + k + '"]'); i.value = w[k]; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); }); }, [form, werte]);
+    const ab = async (form) => { await p.evaluate((f) => document.getElementById(f).requestSubmit(), form); await p.waitForFunction(() => !document.querySelector("form"), null, { timeout: 8000 }).catch(() => {}); await ruhe(p); };
+    const laden = async (fn) => { const [d] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), p.evaluate(fn)]); return { name: d.suggestedFilename(), inhalt: fs.readFileSync(await d.path()) }; };
+
+    // Projekt
+    let nP = await anzahl(p, "ProjekteTM");
+    await p.evaluate(() => ctrl.openProjektForm(null)); await setze("projekt-form", { title: "Prüfprojekt Bestand", projektNr: "TM-2026-99", firmaLookupId: "7", ansprechpartnerLookupId: "201", linkProjektOrdner: "https://example.com/ordner", ansatzEinsatz: "2400", ansatzKonzeption: "225", konzeptionsrahmenTage: "3" }); await ab("projekt-form");
+    if ((await anzahl(p, "ProjekteTM")) !== nP + 1) throw new Error("Prüfprojekt wurde nicht angelegt: " + (await meldung(p)) + " " + JSON.stringify(p.fehler).slice(0, 400));
+    const pNeu = await letzter(p, "ProjekteTM"), pidN = Number(pNeu.id);
+    gleich("M1 Projekt angelegt, mit Firma, Ansatz und Rahmen", [await anzahl(p, "ProjekteTM"), pNeu.Title, pNeu.FirmaLookupIdLookupId, pNeu.KonzeptionsrahmenTage], [nP + 1, "Prüfprojekt Bestand", "7", 3]);
+    await p.evaluate((i) => ctrl.openProjektForm(i), pidN); await setze("projekt-form", { title: "Prüfprojekt Bestand, geändert" }); await ab("projekt-form");
+    gleich("M2 Projekt geändert, die übrigen Angaben bleiben", [(await feld(p, "ProjekteTM", pidN)).Title, (await feld(p, "ProjekteTM", pidN)).ProjektNr], ["Prüfprojekt Bestand, geändert", "TM-2026-99"]);
+    ok("M3 das neue Projekt steht in der Projektliste", await p.evaluate((i) => { TMX.pl.q = ""; TMX.pl.status = "aktiv"; TMX.pl.jahr = ""; ctrl.navigate("projekte"); return !!document.querySelector('.tmx-ptab tr[data-pid="' + i + '"]'); }, pidN));
+
+    // Einsatz
+    const gestern = await p.evaluate(() => TMX.u.add(TMX.u.today(), -1));
+    let nE = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pidN); await p.click('#einsatz-form button:text-is("Einsatz (Tag)")'); await setze("einsatz-form", { datum: gestern, titel: "Prüfeinsatz", ort: "St. Gallen", personLookupId: "102" }); await ab("einsatz-form");
+    if ((await anzahl(p, "EinsaetzeTM")) !== nE + 1) throw new Error("Prüfeinsatz wurde nicht angelegt: " + (await meldung(p)) + " " + JSON.stringify(p.fehler).slice(0, 400));
+    const eN = await letzter(p, "EinsaetzeTM"), eidN = Number(eN.id);
+    gleich("M4 Einsatz angelegt: Projekt und Referent über die REST-Schnittstelle, Betrag aus dem Ansatz", [await anzahl(p, "EinsaetzeTM"), eN.Title, eN.ProjektLookupIdLookupId, eN.PersonLookupId0LookupId, await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, eidN)], [nE + 1, "Prüfeinsatz", String(pidN), "102", 2400]);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), eidN); await setze("einsatz-form", { ort: "Wil" }); await ab("einsatz-form");
+    gleich("M5 Einsatz geändert, Referent und Zusage-Feld bleiben", [(await feld(p, "EinsaetzeTM", eidN)).Ort, (await feld(p, "EinsaetzeTM", eidN)).PersonLookupId0LookupId], ["Wil", "102"]);
+
+    // Aufwand
+    let nK = await anzahl(p, "KonzeptionTM");
+    await p.evaluate((i) => ctrl.openKonzeptionForm(null, i), pidN); await p.click('#konzeption-form button:text-is("Konzeption")'); await p.click('#konzeption-form button:text-is("verrechenbar")'); await setze("konzeption-form", { datum: gestern, titel: "Prüfaufwand", aufwandStunden: "4", personLookupId: "102" }); await ab("konzeption-form");
+    if ((await anzahl(p, "KonzeptionTM")) !== nK + 1) throw new Error("Prüfaufwand wurde nicht angelegt: " + (await meldung(p)) + " " + JSON.stringify(p.fehler).slice(0, 400));
+    const kN = await letzter(p, "KonzeptionTM"), kidN = Number(kN.id);
+    gleich("M6 Aufwand angelegt", [await anzahl(p, "KonzeptionTM"), kN.Title, kN.ProjektLookupIdLookupId], [nK + 1, "Prüfaufwand", String(pidN)]);
+    await p.evaluate((i) => ctrl.openKonzeptionForm(i), kidN); await setze("konzeption-form", { aufwandStunden: "6" }); await ab("konzeption-form");
+    ok("M7 Aufwand geändert", Number(await p.evaluate((i) => state.enriched.konzeption.find((k) => k.id === i).aufwandStunden, kidN)) === 6);
+
+    // Abrechnung mit PDF
+    const stand1 = await p.evaluate((i) => { const s = TMX.abrStand(TMX.u.proj(i)); return [s.e.length, s.k.length, s.betrag]; }, pidN);
+    ok("M8 Einsatz und Aufwand sind bereit zur Abrechnung", stand1[0] === 1 && stand1[1] === 1 && stand1[2] > 2400, stand1);
+    const nA0 = await anzahl(p, "AbrechnungenTM");
+    await p.evaluate((i) => TMX.abrStart(i), pidN); await p.waitForTimeout(150);
+    let pdf = null;
+    if (jspdf && autot) { pdf = await laden(() => { document.querySelector(".ae-btn-s").click(); }).catch((e) => ({ fehler: String(e) })); await ruhe(p); await p.waitForTimeout(300); }
+    else { await p.click(".ae-btn-s"); await ruhe(p); await p.waitForTimeout(300); }
+    const aN = await letzter(p, "AbrechnungenTM"), aidN = Number(aN.id);
+    gleich("M9 Abrechnung erstellt, Einsatz und Aufwand sind ihr zugeordnet", [await anzahl(p, "AbrechnungenTM"), (await feld(p, "EinsaetzeTM", eidN)).AbrechnungLookupID0LookupId, await p.evaluate((i) => state.enriched.konzeption.find((k) => k.id === i).abrechnungLookupId, kidN)], [nA0 + 1, String(aidN), aidN]);
+    gleich("M10 der Betrag der Abrechnung ist der Betrag aus «Bereit zur Abrechnung»", await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aidN), stand1[2]);
+    if (jspdf && autot) {
+      ok("M11 beim Abrechnen entsteht ein PDF", pdf && !pdf.fehler && /\.pdf$/.test(pdf.name) && pdf.inhalt.slice(0, 5).toString() === "%PDF-" && pdf.inhalt.length > 3000, pdf && (pdf.fehler || [pdf.name, pdf.inhalt.length]));
+      const pdf2 = await laden((() => { ctrl.abrDownloadPdf(Number(TM_DEMO.db.AbrechnungenTM[TM_DEMO.db.AbrechnungenTM.length - 1].id)); })).catch((e) => ({ fehler: String(e) }));
+      ok("M12 das PDF lässt sich aus der Liste «Erstellt» nochmals laden", pdf2 && !pdf2.fehler && pdf2.inhalt.slice(0, 5).toString() === "%PDF-", pdf2 && pdf2.fehler);
+    } else console.log("  (PDF nicht geprüft: Bibliotheken fehlen. Einmal «npm install» im Ordner tests/ ausführen.)");
+    await p.evaluate((i) => ctrl.abrSetStatus(i, "bezahlt"), aidN); await ruhe(p); await p.waitForTimeout(200);
+    gleich("M13 Stand der Abrechnung auf «bezahlt» gesetzt", (await feld(p, "AbrechnungenTM", aidN)).Status, "bezahlt");
+
+    // Exporte
+    if (xlsx) { await p.addScriptTag({ content: xlsx.toString() });
+      const x = await laden(() => { ctrl.exportXlsx(); }).catch((e) => ({ fehler: String(e) }));
+      ok("M14 Excel-Export liefert eine Datei mit den drei Blättern", x && !x.fehler && /\.xlsx$/.test(x.name) && x.inhalt.slice(0, 2).toString() === "PK" && x.inhalt.length > 4000, x && (x.fehler || [x.name, x.inhalt.length]));
+    } else console.log("  (Excel-Export nicht geprüft: Bibliothek fehlt.)");
+    const ics = await laden((() => { ctrl.exportEinsatzIcs(Number(TM_DEMO.db.EinsaetzeTM[TM_DEMO.db.EinsaetzeTM.length - 1].id)); })).catch((e) => ({ fehler: String(e) }));
+    ok("M15 Kalender-Export eines Einsatzes ist eine gültige .ics-Datei", ics && !ics.fehler && /\.ics$/.test(ics.name) && /BEGIN:VCALENDAR[\s\S]*BEGIN:VEVENT[\s\S]*SUMMARY:[\s\S]*END:VCALENDAR/.test(ics.inhalt.toString()), ics && (ics.fehler || ics.inhalt.toString().slice(0, 200)));
+
+    // Löschen: Abrechnung, Einsatz, Aufwand, Projekt mit allem, was dazugehört
+    await p.evaluate((i) => ctrl.deleteAbrechnung(i), aidN); await ruhe(p); await p.waitForTimeout(300);
+    gleich("M16 Abrechnung gelöscht: Einsatz und Aufwand sind wieder offen", [await feld(p, "AbrechnungenTM", aidN), (await feld(p, "EinsaetzeTM", eidN)).AbrechnungLookupID0LookupId || "", await p.evaluate((i) => state.enriched.konzeption.find((k) => k.id === i).abrechnungLookupId || 0, kidN)], [null, "", 0]);
+    await p.evaluate((i) => ctrl.openProjekt(i), pidN); await p.evaluate(() => TMX.pdSet ? TMX.pdSet("planauf") : null); await p.waitForTimeout(100);
+    await p.evaluate((i) => { TM_DEMO.db.ProjektaufgabenTM.push({ id: "9500", fields: { id: "9500", Title: "Pendenz des Prüfprojekts", ProjektId: i, Status: "offen" } }); TM_DEMO.db.PlanElementeTM.push({ id: "9501", fields: { id: "9501", Title: "Schritt des Prüfprojekts", ProjektId: i, Art: "Gate", Spur: "Transfer" } }); }, pidN);
+    await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(150);
+    await p.evaluate((i) => ctrl._deleteProjektConfirmed(i), pidN); await ruhe(p); await p.waitForTimeout(400);
+    gleich("M17 Projekt gelöscht: Einsatz, Aufwand, Pendenz und Planschritt gehen mit", [await feld(p, "ProjekteTM", pidN), await feld(p, "EinsaetzeTM", eidN), await feld(p, "KonzeptionTM", kidN), await feld(p, "ProjektaufgabenTM", 9500), await feld(p, "PlanElementeTM", 9501)], [null, null, null, null, null]);
+    gleich("M18 die Anzahl Projekte, Einsätze und Aufwände ist wieder wie am Anfang", [await anzahl(p, "ProjekteTM"), await anzahl(p, "EinsaetzeTM"), await anzahl(p, "KonzeptionTM")], [nP, nE, nK]);
+    gleich("M19 keine Fehler in der Konsole", p.fehler, []);
+    await p.close();
+  }
+
+  // ═══ H. Go-Live-Probe ═════════════════════════════════════════════════
+  // In einer Kopie des Repositorys: Go-Live einspielen, die produktive Fassung im Browser prüfen, Go-Live zurücknehmen.
+  console.log("H. Go-Live-Probe (in einer Kopie)");
+  {
+    const os = require("os"), { execFileSync } = require("child_process");
+    const kopie = fs.mkdtempSync(path.join(os.tmpdir(), "tm-golive-"));
+    fs.cpSync(ROOT, kopie, { recursive: true, filter: (f) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(f) });
+    const lies = (dir, f) => fs.readFileSync(path.join(dir, f)), bau = (...a) => execFileSync("python3", [path.join(kopie, "tools", "build_pilot.py"), ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const baum = (dir) => { const o = []; const geh = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const f = path.join(d, e.name); if (e.isDirectory()) geh(f); else o.push(path.relative(dir, f) + ":" + require("crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex")); }); geh(dir); return o.sort(); };
+    const vorher = baum(kopie);
+    bau("--golive");
+    ok("H1 die bestehende App liegt unverändert in basis/", ["index.html", "app.js", "app.css"].every((f) => lies(path.join(kopie, "basis"), f).equals(lies(ROOT, f))));
+    ok("H2 die produktive Fassung im Hauptordner erlaubt das Speichern und nutzt die bisherige Adresse", /nurLesen: false/.test(String(lies(kopie, "tm/config.js"))) && /redirectUri: "https:\/\/markusbaechler\.github\.io\/bbzTailormade\/"/.test(String(lies(kopie, "tm/config.js"))));
+    ok("H3 Service Worker, Symbole und Titel bleiben die der bestehenden App", /register\('\/bbzTailormade\/service-worker\.js'\)/.test(String(lies(kopie, "index.html"))) && /<title>TM-App · bbz st\.gallen<\/title>/.test(String(lies(kopie, "index.html"))));
+    ok("H4 die Einstellung des Pilots bleibt beim Go-Live, wie sie ist", lies(kopie, "pilot/tm/config.js").equals(lies(ROOT, "pilot/tm/config.js")));
+    const nachGolive = baum(kopie); bau();
+    gleich("H5 ein erneuter Bau nach dem Go-Live ändert nichts", baum(kopie).filter((x, i) => x !== nachGolive[i]), []);
+    let abbruch = ""; try { bau("--golive"); } catch (e) { abbruch = String(e.stdout || "") + String(e.stderr || ""); }
+    ok("H6 ein zweiter Go-Live wird abgewiesen", /besteht schon/.test(abbruch));
+    // Die produktive Fassung im Browser, Microsoft durch den Ersatz vertreten
+    const sLive = await server(kopie), pl = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    pl.fehler = []; pl.on("pageerror", (e) => pl.fehler.push(e.message)); pl.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fetching the script/.test(m.text())) pl.fehler.push(m.text()); });
+    await pl.route(/unpkg\.com|cdn\.sheetjs\.com|cdnjs\.cloudflare\.com/, (r) => r.abort());
+    await pl.addInitScript({ content: String(lies(ROOT, "tests/ersatz/daten.js")) + ";" + String(lies(ROOT, "tests/ersatz/sharepoint.js")) });
+    await pl.goto("http://127.0.0.1:" + sLive.address().port + "/index.html");
+    await pl.waitForFunction(() => window.TMX && TMX.bereit, null, { timeout: 15000 }); await pl.waitForTimeout(200);
+    gleich("H7 produktive Fassung startet: Übersicht, alle Teile an, keine Schreibsperre, kein Pilot-Hinweis",
+      await pl.evaluate(() => [state.filters.route, TMX.stand.filter((s) => !s.an).length, TM_SCHUTZ.aktiv, TM_CONFIG.modus, !!document.querySelector(".tmx-pill")]), ["uebersicht", 0, false, "produktiv", false]);
+    const nA = await anzahl(pl, "CRMTasks"); await pl.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await pl.fill("#tmx-au-titel", "Go-Live-Probe"); await speichern(pl);
+    gleich("H8 Speichern funktioniert in der produktiven Fassung", [await anzahl(pl, "CRMTasks"), (await letzter(pl, "CRMTasks")).Title], [nA + 1, "Go-Live-Probe"]);
+    for (const r of ["firmen", "projekte", "planen", "abrechnen", "einsaetze", "konzeption", "auswertung"]) { await pl.evaluate((x) => ctrl.navigate(x), r); await pl.waitForTimeout(120); }
+    gleich("H9 alle Bereiche öffnen ohne Fehler", pl.fehler, []);
+    await pl.close(); sLive.close();
+    bau("--zurueck");
+    gleich("H10 «--zurueck» stellt jeden einzelnen Stand wieder her", baum(kopie).filter((x) => !vorher.includes(x)).concat(vorher.filter((x) => !baum(kopie).includes(x))), []);
+    fs.rmSync(kopie, { recursive: true, force: true });
   }
 
   await browser.close(); sDemo.close(); sRoot.close();

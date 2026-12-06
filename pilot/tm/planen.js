@@ -30,8 +30,8 @@ const detail = (x, imFenster) => {
   return '<div class="tmx-dp-sec"><div class="tmx-dp-title">' + esc(x.p ? x.p.title : "") + '</div><div class="tmx-dp-sub">' + esc(x.p ? x.p.firmaName + " · #" + (x.p.projektNr || x.p.id) : "") + "</div>" +
     '<div class="tmx-row"><span>Datum</span><span>' + U.wt(x.d) + ", " + U.dmy(x.d) + '</span></div><div class="tmx-row"><span>Beschreibung</span><span>' + esc(x.e.title || "—") + "</span></div>" +
     '<div class="tmx-row"><span>Umfang</span><span>' + esc(U.umfang(x.e)) + '</span></div><div class="tmx-row"><span>Ort</span><span>' + esc(x.e.ort || "—") + "</span></div></div>" +
-    (F.zeiten ? '<div class="tmx-dp-sec"><div class="tmx-h">Uhrzeit (optional)</div><div class="tmx-time"><label>Beginn<input class="tmx-in" type="time" value="' + esc(x.beginn) + '" onchange="TMX.zeit(' + x.id + ",'BeginnTM',this.value)\"></label>" +
-      '<label>Ende<input class="tmx-in" type="time" value="' + esc(x.ende) + '" onchange="TMX.zeit(' + x.id + ",'EndeTM',this.value)\"></label></div>" +
+    (F.zeiten ? '<div class="tmx-dp-sec"><div class="tmx-h">Uhrzeit (optional)</div><div class="tmx-time"><label>Beginn<input class="tmx-in" type="time" value="' + esc(x.beginn) + '" onblur="TMX.zeit(' + x.id + ",'BeginnTM',this.value)\"></label>" +
+      '<label>Ende<input class="tmx-in" type="time" value="' + esc(x.ende) + '" onblur="TMX.zeit(' + x.id + ",'EndeTM',this.value)\"></label></div>" +
       '<div class="tmx-hint" style="padding:6px 0 0">' + (x.beginn ? "Im Kalender: " + esc(U.zeit(x)) : "Noch keine Uhrzeit. Im Kalender steht der Umfang.") + "</div></div>" : "") +
     '<div class="tmx-dp-sec"><div class="tmx-h">' + (F.zusagen ? "Besetzung und Zusagen" : "Besetzung") + "</div>" +
     (x.lead ? person(x.lead, "Lead", x.zL, "lead") : '<div class="tmx-openbox"><b>Referent noch offen</b><p>Der Einsatz ist geplant, aber noch niemand ist zugeteilt. Sobald jemand gefunden ist, hier zuteilen:</p><div class="tmx-btns">' +
@@ -124,7 +124,7 @@ X.views.planen = () => {
   const sel = all.find((x) => x.id === c.sel) || null;
   // Rechts steht ein gewählter Einsatz oder die Liste eines Tages
   ui.render('<div class="tmx-wrap"><div class="tmx-shell">' +
-    '<div class="tmx-main"><div class="tmx-toolbar" data-kopf="weg"><div><div class="tmx-title" data-kopf="t">' + r.titel + '</div><div class="tmx-meta" data-kopf="k">' + [r.zusatz, zahlE(inRange.length), c.person ? "nur " + (c.person === me ? "meine" : U.name(c.person)) : ""].filter(Boolean).join(" · ") + "</div></div>" +
+    '<div class="tmx-main"><div class="tmx-toolbar" data-kopf="weg"><div><div class="tmx-title" data-kopf="t">' + r.titel + '</div><div class="tmx-meta" data-kopf="k">' + [r.zusatz, zahlE(inRange.length), c.person ? "nur " + (c.person === me ? "meine" : esc(U.name(c.person))) : ""].filter(Boolean).join(" · ") + "</div></div>" +
       '<div class="tmx-tools" data-kopf="r"><div class="tmx-toggle" role="group" aria-label="Ansicht">' + MODI.map((m) => '<button class="' + (c.mode === m[0] ? "active" : "") + '" aria-pressed="' + (c.mode === m[0]) + '" onclick="TMX.calMode(\'' + m[0] + "')\">" + m[1] + "</button>").join("") + "</div>" +
       '<div class="tmx-nav3"><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(-1)" aria-label="Zurück">‹</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(0)">Heute</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(1)" aria-label="Weiter">›</button></div>' +
       X.ausKnopf("tmx-cal-aus", "TMX.calAus(this)") + '<button class="tm-btn tm-btn-sm tm-btn-primary" data-action="new-einsatz" data-projekt-id="">+ Einsatz</button></div></div>' +
@@ -164,15 +164,24 @@ X.calJump = (id, d) => { const c = X.cal; if (c.mode !== "woche") c.mode = "mona
 // ── Schnelländerungen am Einsatz ───────────────────────────────────────
 X.zusage = (id, feld) => { const k = feld === "lead" ? "ZusageLeadTM" : "ZusageCoLeadTM", war = U.ja(roh(id)[k]);
   return X.run(() => X.api.patchGeprueft(E, id, { [k]: war }, { [k]: !war }), war ? "Zusage steht wieder auf «geplant»." : "Zusage bestätigt."); };
-X.zeit = (id, feld, v) => { const r = roh(id), b = feld === "BeginnTM" ? v : r.BeginnTM || "", e = feld === "EndeTM" ? v : r.EndeTM || "";
-  if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { X.msg("Bitte die Uhrzeit als Stunden und Minuten eingeben, zum Beispiel 08:30.", "error"); return ctrl.render(); }
-  if (b && e && e <= b) { X.msg("Das Ende liegt nicht nach dem Beginn. Die Uhrzeit wurde nicht gespeichert.", "error"); return ctrl.render(); }
-  return X.run(() => X.api.patchGeprueft(E, id, { [feld]: r[feld] }, { [feld]: v || null }), v ? "Uhrzeit gespeichert." : "Uhrzeit entfernt."); };
+// Gespeichert wird beim Verlassen des Feldes, nicht bei jeder Ziffer: Sonst ginge eine halb getippte Uhrzeit an SharePoint.
+// Beginn und Ende gehören zusammen: Gespeichert wird erst, wenn die Eingabe beide Felder verlassen hat, und dann in einem Schritt.
+// Sonst baute das Speichern des Beginns die Seite neu auf, während schon das Ende getippt wird, und diese Eingabe ginge verloren.
+const zOffen = {};
+X.zeit = (id, feld, v) => { (zOffen[id] = zOffen[id] || {})[feld] = v || "";
+  setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest(".tmx-time")) return; zSichern(id); }, 0); };
+const zSichern = (id) => { if (!zOffen[id]) return; if (X.laeuft) return void setTimeout(() => zSichern(id), 250); // läuft noch ein Speichern, wartet die Eingabe
+  const o = zOffen[id], r = roh(id), alt = {}, neu = {}; delete zOffen[id]; if (!r) return;
+  Object.keys(o).forEach((k) => { if ((r[k] || "") !== o[k]) { alt[k] = r[k]; neu[k] = o[k] || null; } }); if (!Object.keys(neu).length) return;
+  const b = "BeginnTM" in neu ? neu.BeginnTM || "" : r.BeginnTM || "", e = "EndeTM" in neu ? neu.EndeTM || "" : r.EndeTM || "";
+  if ([b, e].some((v) => v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v))) { X.msg("Bitte die Uhrzeit als Stunden und Minuten eingeben, zum Beispiel 08:30.", "error"); return void ctrl.render(); }
+  if (b && e && e <= b) { X.msg("Das Ende liegt nicht nach dem Beginn. Die Uhrzeit wurde nicht gespeichert.", "error"); return void ctrl.render(); }
+  return X.run(() => X.api.patchGeprueft(E, id, alt, neu), Object.values(neu).some(Boolean) ? "Uhrzeit gespeichert." : "Uhrzeit entfernt."); };
 X.assign = (id, pid) => X.run(async () => { await X.api.pruefe(E, id, { [FN.person_r]: "" });
   await X.api.lookup(E, id, { [FN.person_w]: pid }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); },
   U.name(pid) + " ist zugeteilt." + (X.feat.zusagen ? " Die Zusage steht noch auf «geplant»." : ""));
 X.unassign = (id) => X.run(async () => { await X.api.pruefe(E, id, { [FN.person_r]: roh(id)[FN.person_r] });
-  await X.api.lookup(E, id, { [FN.person_w]: "" }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); }, "Der Einsatz ist wieder als «Referent offen» markiert.");
+  await X.api.lookup(E, id, { [FN.person_w]: 0 }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); }, "Der Einsatz ist wieder als «Referent offen» markiert.");
 X.taskToggle = (id) => { const a = X.d.aufgaben.find((y) => y.id === id); if (!a) return; const offen = a.Status === "offen";
   return X.run(() => X.api.patchGeprueft(X.L.aufgaben, id, { Status: a.Status }, { Status: offen ? "erledigt" : "offen", ErledigtAm: offen ? U.sp(U.today()) : null, ErledigtVon: offen ? U.meName() : null }), offen ? "Aufgabe erledigt." : "Aufgabe ist wieder offen."); };
 })();

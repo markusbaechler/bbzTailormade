@@ -8,14 +8,25 @@ const X = window.TMX = { cfg: C, cal: { mode: "monat", anchor: null, person: 0, 
 const L = X.L = Object.assign({ aufgaben: "ProjektaufgabenTM", plan: "PlanElementeTM" }, CFG.lists);
 const esc = (s) => h.esc(s == null ? "" : String(s));
 
+// Das Protokoll der bestehenden App schreibt bei jeder Änderung den ganzen Inhalt in die Konsole des Browsers, auch Notizen und Adressen.
+// Hier stehen nur noch der Vorgang und die Namen der Felder: Ein weitergegebenes Protokoll enthält so keine Kundendaten.
+if (window.debug) window.debug.log = function (label, data) { let kurz = data;
+  if (data && typeof data === "object") { const inhalt = data.body && typeof data.body === "object" ? data.body.fields || data.body : data; kurz = {};
+    ["method", "url"].forEach((k) => { if (k in data) kurz[k] = data[k]; }); kurz.felder = Object.keys(inhalt).filter((k) => !["method", "url", "body"].includes(k)).join(", "); }
+  else if (typeof data === "string" && data.length > 40) kurz = data.slice(0, 20) + "…";
+  console.log("[TM] " + label, kurz); this.lastApiCall = { label, data: kurz, ts: new Date().toISOString() }; };
+
 // ── Datenzugriff ───────────────────────────────────────────────────────
 // Lesen und Schreiben laufen über die Anmeldung der bestehenden App (tmApi.req).
 class Konflikt extends Error {}
+// Antwort der REST-Schnittstelle: das erste Feld, das SharePoint abgelehnt hat
+const abgelehnt = (r) => { const v = r && ((r.d && r.d.ValidateUpdateListItem) || r.value), zs = (v && v.results) || (Array.isArray(v) ? v : []); return zs.find((z) => z && z.HasException) || null; };
 const base = async (list) => "https://graph.microsoft.com/v1.0/sites/" + (await A.siteId()) + "/lists/" + encodeURIComponent(list);
 const sperre = () => { if (C.nurLesen) throw new Error(window.TM_SCHUTZ.MSG); };
 const gleich = (v) => (v == null || v === false || v === "" ? "" : String(v).toLowerCase());
 const api = X.api = {
-  cols: async (list) => ((await A.req((await base(list)) + "/columns")) || {}).value || [],
+  // Lange Spaltenlisten kommen von Microsoft in mehreren Seiten. Neue Spalten stehen am Schluss.
+  cols: async (list) => { const alle = []; let u = (await base(list)) + "/columns"; while (u) { const d = (await A.req(u)) || {}; alle.push(...(d.value || [])); u = d["@odata.nextLink"] || null; } return alle; },
   items: (list) => A.getItems(list),
   item: async (list, id) => ((await A.req((await base(list)) + "/items/" + id + "?$expand=fields")) || {}).fields || {},
   // Ändern. Anders als das «patch» der App wird null mitgeschickt, damit sich ein Feld leeren lässt.
@@ -24,19 +35,26 @@ const api = X.api = {
   // «merk» behält die Nummer des angelegten Eintrags, damit ein zweiter Versuch kein Doppel erzeugt.
   async create(list, title, lookups, f, merk) {
     sperre();
-    let id = merk && merk.id;
-    if (!id) {
+    let id = merk && merk.id; const neu = !id;
+    if (neu) {
       const c = await A.req((await base(list)) + "/items", { method: "POST", body: JSON.stringify({ fields: Object.assign({ Title: title }, lookups || {}) }) });
       id = Number(c && (c.id || (c.fields && c.fields.id)));
       if (!id) throw new Error("SharePoint hat keine Nummer für den neuen Eintrag geliefert.");
-      if (merk) merk.id = id;
+      if (merk) { merk.id = id; merk.list = list; merk.halb = true; }
     }
-    if (f && Object.keys(f).length) await api.patch(list, id, f);
+    // Zweiter Versuch: Titel und Bezug mitschicken, falls sie im Formular inzwischen korrigiert wurden
+    const rest = neu ? (f || {}) : Object.assign({ Title: title }, lookups || {}, f || {});
+    try { if (Object.keys(rest).length) await api.patch(list, id, rest); }
+    // Ohne Formular, das den zweiten Versuch übernimmt, bleibt kein halber Eintrag zurück
+    catch (e) { if (neu && !merk) await A.deleteItem(list, id).catch(() => {}); throw e; }
+    if (merk) merk.halb = false;
     return id;
   },
   async del(list, id) { sperre(); return A.deleteItem(list, id); },
   // Lookup der TM-Listen über SharePoint-REST (wie die App). Ein leerer Wert leert das Feld.
-  async lookup(list, id, vals) { sperre(); return A.patchLookups(list, id, vals); },
+  // Diese Schnittstelle antwortet auch dann mit «in Ordnung», wenn sie ein Feld abgelehnt hat. Die Ablehnung steht in der Antwort.
+  async lookup(list, id, vals) { sperre(); const r = await A.patchLookups(list, id, vals), f = abgelehnt(r); if (f) throw new Error("SharePoint hat die Änderung nicht gespeichert (" + (f.FieldName || "Feld") + (f.ErrorMessage ? ": " + f.ErrorMessage : "") + ").");
+    return r; },
   // Schnelländerung: vorher prüfen, ob der Eintrag noch so aussieht wie auf dem Bildschirm
   async pruefe(list, id, erwartet) {
     sperre();
@@ -45,6 +63,29 @@ const api = X.api = {
   },
   async patchGeprueft(list, id, erwartet, f) { await api.pruefe(list, id, erwartet); return api.patch(list, id, f); }
 };
+// Wechselt die Person eines Einsatzes, gilt ihre Zusage nicht für die neue Person. Das Formular der bestehenden App kennt die Zusage nicht.
+const lookups0 = A.patchLookups.bind(A);
+// Dieselbe Stelle erkennt eine Ablehnung durch SharePoint: Die Schnittstelle antwortet dann trotzdem mit «in Ordnung».
+// Ohne diese Prüfung meldeten die bestehenden Formulare «gespeichert», obwohl Firma, Projekt oder Referent fehlen.
+A.patchLookups = async (list, id, vals) => { const r0 = list === L.einsaetze && X.feat.zusagen ? (state.data.einsaetze || []).find((x) => Number(x.id) === Number(id)) : null, res = await lookups0(list, id, vals);
+  const nein = abgelehnt(res); if (nein) throw new Error("SharePoint hat die Änderung nicht gespeichert (" + (nein.FieldName || "Feld") + (nein.ErrorMessage ? ": " + nein.ErrorMessage : "") + ").");
+  if (r0) { const z = {}, neuP = (w, r) => w in vals && vals[w] != null && String(Number(vals[w]) || "") !== String(Number(r0[r]) || "");
+    if (neuP(FN.person_w, FN.person_r) && U.ja(r0.ZusageLeadTM)) z.ZusageLeadTM = false; if (neuP(FN.coPerson_w, FN.coPerson_r) && U.ja(r0.ZusageCoLeadTM)) z.ZusageCoLeadTM = false;
+    if (Object.keys(z).length) await api.patch(list, id, z); }
+  return res; };
+// Wird ein Projekt gelöscht, gehen seine Pendenzen und Planschritte mit. Die bestehende App kennt diese zwei Listen nicht.
+const projWeg0 = ctrl._deleteProjektConfirmed.bind(ctrl);
+ctrl._deleteProjektConfirmed = async function (id) { const a = X.d.aufgaben.filter((x) => x.ProjektId === Number(id)), s = X.d.schritte.filter((x) => x.ProjektId === Number(id));
+  await projWeg0(id);
+  if ((a.length || s.length) && !state.data.projekte.some((p) => Number(p.id) === Number(id))) {
+    const res = await Promise.allSettled(a.map((x) => A.deleteItem(L.aufgaben, x.id)).concat(s.map((x) => A.deleteItem(L.plan, x.id)))), rest = res.filter((r) => r.status === "rejected").length;
+    try { await X.load(); ctrl.render(); } catch (e) { console.error("[TMX] Laden", e); }
+    if (rest) X.msg("Das Projekt ist gelöscht. " + rest + " Pendenzen oder Planschritte liessen sich nicht löschen und stehen noch in SharePoint.", "error"); }
+  // Notizen aus dem CRM bleiben erhalten, verlieren aber die Marke des gelöschten Projekts
+  if (X.feat.notizProjekte && !state.data.projekte.some((p) => Number(p.id) === Number(id))) {
+    const ns = ((state.raw && state.raw.history) || []).filter((r) => U.ids(r.TMProjektIds).includes(Number(id)));
+    if (ns.length) { await Promise.allSettled(ns.map((r) => api.patch(L.history, r.id, { TMProjektIds: U.idText(U.ids(r.TMProjektIds).filter((i) => i !== Number(id))) || null })));
+      try { await ctrl.refresh(); } catch (e) { console.error("[TMX] Laden", e); } } } };
 // Im Pilot speichert auch die bestehende App nichts. Die zweite Sperre sitzt in schutz.js (fetch).
 if (C.nurLesen) ["post", "patch", "patchLookups", "deleteItem"].forEach((k) => { A[k] = async () => sperre(); });
 
@@ -88,8 +129,8 @@ U.team = () => { const set = new Set(); const me = U.me(); if (me) set.add(me);
   return [...set].filter((id) => contact(id)).sort((a, b) => U.name(a).localeCompare(U.name(b), "de")); };
 U.umfang = (e) => { const k = e.kategorie || ""; if (k === "Einsatz (Tag)") return (e.dauerTage || 1) > 1 ? e.dauerTage + " Tage" : "Tag"; if (k === "Einsatz (Halbtag)") return "Halbtag"; if (k === "Stunde") return (e.dauerStunden || 0) + " Std."; if (k === "Stück") return (e.anzahlStueck || 0) + " Stück"; return k || "Einsatz"; };
 // Einsätze mit den neuen Angaben (Zusage, Uhrzeit), soweit die Felder vorhanden sind. Abgesagte erscheinen nicht.
-U.einsaetze = () => { const F = X.feat; return state.enriched.einsaetze.filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).map((e) => {
-  const r = state.data.einsaetze.find((x) => Number(x.id) === e.id) || {};
+U.einsaetze = () => { const F = X.feat, roh = new Map(state.data.einsaetze.map((x) => [Number(x.id), x])); return state.enriched.einsaetze.filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).map((e) => {
+  const r = roh.get(e.id) || {};
   return { id: e.id, d: h.toDateInput(e.datum), e, p: U.proj(e.projektLookupId), lead: e.personLookupId || null, co: e.coPersonLookupId || null,
     zL: F.zusagen ? (U.ja(r.ZusageLeadTM) ? "bestätigt" : "geplant") : null, zC: F.zusagen ? (U.ja(r.ZusageCoLeadTM) ? "bestätigt" : "geplant") : null,
     beginn: F.zeiten ? (r.BeginnTM || "") : "", ende: F.zeiten ? (r.EndeTM || "") : "" };
@@ -110,10 +151,10 @@ const TEILE = [
   ["plan", "Projektplan", "plan", ["ProjektId", "Art", "Spur", "Beginn", "Ende", "VerantwortlichId", "AbgeschlossenAm", "WartetAufText", "AntwortZugesagtAm", "VorlageSchluessel"]]
 ];
 X.detect = async () => {
-  const cols = {};
-  await Promise.all(["einsaetze", "history", "projekte", "firms", "contacts", "tasks", "aufgaben", "plan"].map(async (k) => { try { cols[k] = await api.cols(L[k]); } catch (e) { cols[k] = null; } }));
+  const cols = {}, grund = {};
+  await Promise.all(["einsaetze", "history", "projekte", "firms", "contacts", "tasks", "aufgaben", "plan"].map(async (k) => { try { cols[k] = await api.cols(L[k]); } catch (e) { cols[k] = null; grund[k] = e.message || String(e); } }));
   X.stand = TEILE.map(([key, titel, k, felder]) => {
-    const c = cols[k], fehlt = !c ? ["Liste " + L[k]] : felder.filter((f) => !c.some((x) => x.name === f)).map((f) => L[k] + "." + f);
+    const c = cols[k], fehlt = !c ? ["Liste " + L[k] + (grund[k] ? " (nicht lesbar: " + String(grund[k]).slice(0, 120) + ")" : "")] : felder.filter((f) => !c.some((x) => x.name === f)).map((f) => L[k] + "." + f);
     X.feat[key] = !fehlt.length; return { key, titel, an: !fehlt.length, fehlt };
   });
   const lead = (cols.einsaetze || []).find((c) => c.name === FN.person_w);
@@ -162,16 +203,22 @@ const refresh0 = ctrl.refresh.bind(ctrl);
 ctrl.refresh = async function () {
   const r = ctrl.render; ctrl.render = () => {};
   try { await refresh0(); } finally { ctrl.render = r; }
-  if (X.bereit) { try { await X.load(); } catch (e) { console.error("[TMX] Laden", e); X.msg("Die Zusatzdaten konnten nicht geladen werden: " + e.message, "error"); } }
+  if (X.bereit) { try { await X.load(); } catch (e) { console.error("[TMX] Laden", e); X.zusatzAus = e.message || "Zusatzdaten"; X.msg("Die Zusatzdaten konnten nicht geladen werden: " + e.message, "error"); } }
   ctrl.render();
 };
-X.reload = async (text) => { await ctrl.refresh(); if (text) X.msg(text); };
+// Scheitert das Neuladen nach dem Speichern, zeigt die Seite den alten Stand. Dann steht das da, und keine Erfolgsmeldung.
+const laden0 = A.loadAll.bind(A);
+A.loadAll = async function () { const vor = window.debug && window.debug.lastError; await laden0(); const le = window.debug && window.debug.lastError; X.ladeAus = le && le !== vor && le.label === "loadAll" ? (le.message || (le.error && le.error.message) || "Fehler beim Laden") : null; };
+X.reload = async (text) => { X.zusatzAus = null; await ctrl.refresh(); const aus = X.ladeAus || X.zusatzAus;
+  if (aus) X.msg("Die Ansicht konnte nicht neu geladen werden (" + aus + "). Sie zeigt den alten Stand. Bitte die Seite neu laden.", "error"); else if (text) X.msg(text); };
 // Speichern mit ehrlicher Rückmeldung: Erfolg erst, wenn SharePoint bestätigt hat
 X.run = async (fn, text) => {
   if (X.laeuft) return false; X.laeuft = true;
+  document.body.classList.add("tmx-busy"); // solange gespeichert wird, nimmt die Seite keinen Klick an: Sonst ginge er unbemerkt verloren
   try { await fn(); await X.reload(text); return true; }
-  catch (e) { if (e instanceof Konflikt) await X.reload().catch(() => {}); X.msg(e.message || "Fehler beim Speichern.", "error"); return false; }
-  finally { X.laeuft = false; }
+  catch (e) { if (e instanceof Konflikt) await X.reload().catch(() => {}); else ctrl.render(); // ein angeklicktes Häkchen darf nicht stehen bleiben, wenn nichts gespeichert ist
+    X.msg(e.message || "Fehler beim Speichern.", "error"); return false; }
+  finally { X.laeuft = false; document.body.classList.remove("tmx-busy"); }
 };
 
 // ── Navigation: eigene Bereiche neben den bestehenden ──────────────────
@@ -193,7 +240,14 @@ ctrl.render = function () {
 };
 X.go = (r) => ctrl.navigate(r);
 X.modal = (html) => ui.renderModal(html);
-X.close = () => { X.form = null; X.step = null; X.eSicht = null; ui.closeModal(); };
+// Wird ein Formular geschlossen, dessen Eintrag erst zur Hälfte angelegt ist (nur der Titel), wird dieser Rest wieder entfernt.
+// Das gilt für jeden Weg, ein Formular zu schliessen, auch für den Klick neben das Formular: Darum hängt es am Schliessen selbst.
+const raeume = () => { const ms = [X.form, X.step].map((st) => st && st.merk).filter((m) => m && m.id && m.halb); X.form = null; X.step = null; X.eSicht = null;
+  ms.forEach((m) => { m.halb = false; api.del(m.list, m.id).then(() => X.reload("Der unvollständig gespeicherte Eintrag wurde verworfen."),
+    () => X.reload().catch(() => {}).then(() => X.msg("Ein Eintrag wurde nur teilweise gespeichert. Bitte in der Liste öffnen und ergänzen oder löschen.", "error"))); }); };
+const zu0 = ui.closeModal.bind(ui); ui.closeModal = function () { raeume(); return zu0(); };
+const zuC0 = ctrl.closeModal.bind(ctrl); ctrl.closeModal = function () { raeume(); return zuC0(); };
+X.close = () => ui.closeModal();
 // «Esc» schliesst Ansichten (Kontakt, Einsatz, Export-Vorschau). Formulare bleiben offen, damit keine Eingabe verloren geht.
 document.addEventListener("keydown", (ev) => { if (ev.key !== "Escape" || document.getElementById("tmx-druck")) return;
   const m = document.querySelector("#tm-modal-bd .tmx-modal"); if (m && !m.querySelector("#tmx-form-ok")) X.close(); });
@@ -205,7 +259,7 @@ X.init = async () => {
   const bn = document.getElementById("tm-bottom-nav");
   if (bn && !bn.querySelector("[data-xroute]")) bn.insertAdjacentHTML("afterbegin", '<button class="tm-bn-item" data-xroute="planen" onclick="TMX.go(\'planen\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Kalender</span></button>');
   const right = document.querySelector(".tm-header-right");
-  const pille = C.modus === "pilot" ? '<span class="tmx-pill" title="Der Pilot zeigt die echten Daten. Speichern ist gesperrt, es wird nichts geändert."><b>Pilot</b><span> · echte Daten, nur lesen</span></span>'
+  const pille = C.modus === "pilot" ? '<span class="tmx-pill" title="' + (C.nurLesen ? "Der Pilot zeigt die echten Daten. Speichern ist gesperrt, es wird nichts geändert." : "Der Pilot arbeitet mit den echten Daten. Was hier gespeichert wird, steht in SharePoint.") + '"><b>Pilot</b><span> · echte Daten, ' + (C.nurLesen ? "nur lesen" : "Speichern möglich") + "</span></span>"
     : C.modus === "demo" ? '<span class="tmx-pill" title="Nichts wird gespeichert. Nach dem Neuladen ist alles wieder im Anfangszustand."><b>Entwurf</b><span> · Beispieldaten</span></span>' : "";
   if (right && !document.getElementById("tmx-capture")) right.insertAdjacentHTML("afterbegin", pille + '<button id="tmx-capture" class="tmx-capture" onclick="TMX.menu(event)" aria-haspopup="true">+ <span>Erfassen</span></button>');
   document.addEventListener("click", (ev) => { if (!ev.target.closest("#tmx-capture")) { const m = document.getElementById("tmx-menu"); if (m) m.remove(); }
@@ -222,6 +276,8 @@ ctrl.openEinsatzForm = function (...a) {
   // Angeboten bei einem neuen Einsatz und bei einem, der noch keinen Lead hat. Ein bestehender Lead wird im Kalender entfernt.
   const alt = a[0] ? state.enriched.einsaetze.find((e) => e.id === Number(a[0])) : null, frei = !alt || !alt.personLookupId;
   if (X.feat.leadOffen && frei && pr && !document.getElementById("tmx-lead-open")) pr.insertAdjacentHTML("beforeend", '<button type="button" id="tmx-lead-open" class="tmx-btn red" style="align-self:center" onclick="TMX.leadOpen()">Lead noch offen</button>');
+  // Ein Einsatz, der schon ohne Lead gespeichert ist, lässt sich ändern, ohne «Lead noch offen» nochmals zu wählen
+  if (X.feat.leadOffen && alt && !alt.personLookupId) X.leadOffenFlag = true;
   return r;
 };
 X.leadOpen = () => {
@@ -237,7 +293,7 @@ X.leadOffenOk = () => !!(X.leadOffenFlag && X.feat.leadOffen);
 const wait = async () => {
   // Vor der Anmeldung: im Pilot sagen, was diese Fassung ist
   if (C.modus === "pilot" && window.state && !state.auth.isAuth && !document.getElementById("tmx-pilotnote")) { const k = document.querySelector(".tm-loading-screen button");
-    if (k) k.insertAdjacentHTML("afterend", '<p id="tmx-pilotnote" class="tmx-pilotnote"><b>Pilot.</b> Diese Fassung zeigt die echten Daten und speichert nichts.</p>'); }
+    if (k) k.insertAdjacentHTML("afterend", '<p id="tmx-pilotnote" class="tmx-pilotnote"><b>Pilot.</b> Diese Fassung ' + (C.nurLesen ? "zeigt die echten Daten und speichert nichts." : "arbeitet mit den echten Daten. Speichern ist möglich.") + "</p>"); }
   if (!(window.state && state.auth.isAuth && state.raw && document.querySelector(".tm-nav"))) return setTimeout(wait, 80);
   try { await X.init(); } catch (e) { console.error("[TMX] Start", e); X.ladefehler = e.message || String(e); }
   X.bereit = true; document.body.classList.add("tmx-auth");

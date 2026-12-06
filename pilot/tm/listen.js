@@ -9,8 +9,10 @@ X.after.push(() => {
   document.querySelectorAll(".pd-dp-head, .ei-dp-head, .kz-dp-head, .abr-dp-head, .fi-dp-head").forEach((hd) => { if (!hd.querySelector(".tmx-x")) hd.insertAdjacentHTML("beforeend", '<button class="tmx-x" onclick="TMX.deselect()" aria-label="Einzelheiten schliessen">✕</button>'); });
 
   // «Referent offen» statt Strich, überall wo die bestehende App Einsätze auflistet
-  document.querySelectorAll('tr[data-action="pd-select-einsatz"], tr[data-action="select-einsatz"]').forEach((tr) => {
-    const e = state.enriched.einsaetze.find((x) => x.id === Number(tr.dataset.id)); if (!e || e.personLookupId) return;
+  // Nachgeschlagen wird über eine Tabelle, nicht je Zeile durch alle Einsätze: Bei langen Listen zählt das.
+  const offene = new Map(state.enriched.einsaetze.filter((x) => !x.personLookupId).map((x) => [x.id, x]));
+  if (offene.size) document.querySelectorAll('tr[data-action="pd-select-einsatz"], tr[data-action="select-einsatz"]').forEach((tr) => {
+    const e = offene.get(Number(tr.dataset.id)); if (!e) return;
     const cell = tr.querySelector(".pd-av, .ei-av"); if (!cell) return;
     const co = e.coPersonName && e.coPersonName !== "—" ? " · Co-Lead " + esc(e.coPersonName) : "";
     cell.parentElement.innerHTML = '<span class="tmx-z red">Referent offen</span><span style="font-size:11px;color:#8896a5">' + co + "</span>";

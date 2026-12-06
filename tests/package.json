@@ -1,0 +1,10 @@
+{
+  "name": "tm-app-pruefungen",
+  "private": true,
+  "description": "Bibliotheken, die die Pruefungen fuer PDF und Excel-Export brauchen. Die App selbst laedt sie aus dem Netz.",
+  "devDependencies": {
+    "jspdf": "2.5.1",
+    "jspdf-autotable": "3.8.2",
+    "xlsx": "0.18.5"
+  }
+}

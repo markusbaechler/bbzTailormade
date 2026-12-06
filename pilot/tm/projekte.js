@@ -32,11 +32,13 @@ const treffer = () => { const f = X.pl, q = f.q.trim().toLowerCase();
   return zs; };
 
 // Eine Zeile in der Form der Übersicht: vorn die Kachel der Firma, dann Projekt mit Nummer, Fortschritt, nächster Einsatz, Betrag. Wo nichts ist, steht nichts.
-const zeile = (z, i, alle) => { const p = z.p, s = z.s, fn = p.firmaName || "Ohne Firma", fid = p.firmaLookupId;
+const firmaVon = (p) => p.firmaLookupId && p.firmaName ? p.firmaName : "Ohne Firma";
+const zeile = (z, i, alle) => { const p = z.p, s = z.s, fn = firmaVon(p);
+  // Die ganze Zeile öffnet das Projekt, auch der Firmenname. Zur Firma führt der Projektkopf.
   // Nach Firma sortiert: Kachel und kräftiger Name stehen beim ersten Projekt einer Firma, bei den folgenden steht der Name zurückhaltend
-  const wdh = X.pl.sort === "firma" && i > 0 && (alle[i - 1].p.firmaName || "Ohne Firma") === fn;
+  const wdh = X.pl.sort === "firma" && i > 0 && firmaVon(alle[i - 1].p) === fn;
   return '<tr class="click' + (wdh ? " wdh" : "") + '" tabindex="0" role="link" data-pid="' + p.id + '" onclick="ctrl.openProjekt(' + p.id + ')" onkeydown="if(event.key===\'Enter\')ctrl.openProjekt(' + p.id + ')">' +
-    '<td class="firma"><span class="tmx-zl">' + X.firmaKachel(fn) + '<span class="tmx-zl-t">' + (fid ? '<button class="tmx-klink" title="Firma öffnen" onclick="event.stopPropagation();ctrl.openFirma(' + fid + ')" onkeydown="event.stopPropagation()">' + esc(fn) + "</button>" : "<b>" + esc(fn) + "</b>") + "</span></span></td>" +
+    '<td class="firma"><span class="tmx-zl">' + X.firmaKachel(fn) + '<span class="tmx-zl-t">' + "<b>" + esc(fn) + "</b>" + "</span></span></td>" +
     '<td class="titel"><span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>#" + esc(p.projektNr || p.id) + (p.archiviert ? ' <span class="tmx-z gray">archiviert</span>' : "") + "</small></span></td>" +
     '<td class="anz">' + (s.n ? X.meter(s.done / s.n * 100, s.done + " von " + s.n + " Einsätzen durchgeführt") + "<small>" + s.done + " von " + s.n + " durchgeführt</small>" : "") + "</td>" +
     '<td class="next">' + (s.next ? '<span class="tmx-zl-t"><b>' + U.wt(s.next) + ", " + U.dmy(s.next) + "</b>" + (s.nextT ? "<small>" + esc(s.nextT) + "</small>" : "") + "</span>" : "") + "</td>" +
@@ -47,7 +49,7 @@ const liste = (zs) => { const f = X.pl;
     '<span aria-hidden="true">' + (f.sort === k ? (f.ab ? "↓" : "↑") : "") + "</span></button></th>";
   return '<table class="tmx-table tmx-ptab"><thead><tr>' + th("firma", "Firma", "firma") + th("titel", "Projekt", "titel") + '<th class="anz">Einsätze</th>' + th("next", "Nächster Einsatz", "next") + th("offen", "Abzurechnen", "num") +
     "</tr></thead><tbody>" + zs.map(zeile).join("") + "</tbody></table>"; };
-const kopf = (zs) => { const n = zs.length, f = new Set(zs.map((z) => z.p.firmaName || "")).size; return [n, (n === 1 ? "Projekt" : "Projekte") + (n ? " bei " + f + (f === 1 ? " Firma" : " Firmen") : "")]; };
+const kopf = (zs) => { const n = zs.length, f = new Set(zs.filter((z) => z.p.firmaLookupId).map((z) => z.p.firmaLookupId)).size; return [n, (n === 1 ? "Projekt" : "Projekte") + (n && f ? " bei " + f + (f === 1 ? " Firma" : " Firmen") : "")]; };
 
 X.views.projekte = () => { const f = X.pl, js = [...new Set(state.enriched.projekte.filter(imStatus).flatMap(jahre))].sort().reverse();
   if (f.jahr && !js.includes(f.jahr)) f.jahr = "";
@@ -74,6 +76,10 @@ const open1 = ctrl.openProjekt.bind(ctrl);
 ctrl.openProjekt = function (id) { state.ui.pdMobDetail = true; return open1(id); };
 X.after.push((r) => { if (r !== "projekt-detail") return;
   const p = U.proj(state.selection.projektId), hd = document.querySelector(".pd-proj-header"); if (!p || !hd || hd.querySelector(".tmx-pkopf")) return;
+  // Der Firmenname im Projektkopf führt zur Firma (in der Projektliste öffnet er das Projekt)
+  const fn = hd.querySelector(".pd-proj-sub span");
+  if (fn && p.firmaLookupId) { fn.classList.add("tmx-pfirma"); fn.setAttribute("role", "link"); fn.tabIndex = 0; fn.title = "Firma öffnen";
+    fn.onclick = (e) => { e.stopPropagation(); ctrl.openFirma(p.firmaLookupId); }; fn.onkeydown = (e) => { if (e.key === "Enter") fn.onclick(e); }; }
   const andere = state.enriched.projekte.filter((x) => x.id !== p.id && x.firmaLookupId && x.firmaLookupId === p.firmaLookupId && (!x.archiviert || p.archiviert)).sort(nachTitel);
   // Der Projektkopf klappt bei einem Klick die Kennzahlen ein. Die Knöpfe hier halten den Klick deshalb bei sich.
   if (andere.length) hd.insertAdjacentHTML("afterbegin", '<div class="tmx-pkopf">' +
