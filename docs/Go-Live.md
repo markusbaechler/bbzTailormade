@@ -111,11 +111,14 @@ npm install
 | C | Schreibsperre des Pilots |
 | D | Kennzahlen des Pilots und der bestehenden App sind gleich |
 | G | Filterleiste, Raster, Projektplan |
+| S | Absicherung: Abrechnung mit Teilfehlern und Doppelklick, Schutz abgerechneter Positionen, Leeren von Feldern, Entscheide des Auftraggebers |
 | M | Bestehende Funktionen im Pilot: Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Exporte, Löschen |
 | F, E | Scrollen und Darstellung in vier Breiten |
 | H | Go-Live-Probe in einer Kopie: einspielen, im Browser prüfen, zurücknehmen |
 
 ## Grenzen dieser Vorbereitung
+
+Die Korrekturen aus der externen Prüfung vom 6. Dezember 2026 gelten im Pilot und in der neuen Fassung. Die bestehende App unter der bisherigen Adresse hat diese Fehler bis zur Stufe 4 weiterhin, vor allem bei der Abrechnung. Abrechnungen ab Stufe 2 im Pilot erstellen.
 
 | Punkt | Einordnung |
 |---|---|

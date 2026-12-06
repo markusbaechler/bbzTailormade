@@ -20,7 +20,8 @@ let tx = null;
 const trifft = (list, id) => tx && tx.id && tx.list === list && tx.id === Number(id);
 const post0 = A.post.bind(A), patch0 = A.patch.bind(A), look0 = A.patchLookups.bind(A);
 A.post = async (list, title) => { try { const r = await post0(list, title), id = Number(r && (r.id || (r.fields && r.fields.id))); if (tx && id) tx.neu.push([list, id]); return r; } catch (e) { if (tx) tx.fehler = e; throw e; } };
-A.patch = async (list, id, f) => { try { const r = await patch0(list, id, f);
+A.patch = async (list, id, f) => { try { if (trifft(list, id) && tx.weg.length) { f = Object.assign({}, f); tx.weg.forEach((k) => delete f[k]); }
+    const r = await patch0(list, id, f);
     // Die bestehende App schickt ein geleertes Feld nicht mit. Was vorher gefüllt war und jetzt fehlt, wird hier geleert.
     if (trifft(list, id) && !tx.geleert) { tx.geleert = true; const leer = Object.assign({}, tx.plus); tx.leerbar.forEach((k) => { if (!voll(f[k]) && voll(tx.alt[k])) leer[k] = null; });
       if (Object.keys(leer).length) await X.api.patch(list, id, leer); }
@@ -30,7 +31,7 @@ A.patchLookups = async (list, id, vals) => { try { if (trifft(list, id) && tx.lo
 const klammer = (name, vor) => { const f0 = ctrl[name].bind(ctrl);
   ctrl[name] = async function (fd) {
     if (tx) return; // ein zweiter Klick, während noch gespeichert wird
-    const t = { neu: [], fehler: null, geleert: false, leerbar: [], plus: {}, lookPlus: null, alt: {}, list: null, id: null };
+    const t = { neu: [], fehler: null, geleert: false, weg: [], leerbar: [], plus: {}, lookPlus: null, alt: {}, list: null, id: null };
     const halt = vor(fd, t); if (halt) return imFormular(halt);
     const alt = document.getElementById("tmx-sicher-err"); if (alt) alt.remove();
     tx = t;
@@ -56,14 +57,20 @@ klammer("saveEinsatz", (fd, t) => { const id = bearbeitet(fd), kat = fd.get("kat
   if (kat === "Einsatz (Tag)" && alt.Kategorie === kat && Number(alt.DauerTage) > 1) fd.set("dauerTage", String(alt.DauerTage));
   // Co-Referent im Formular entfernt: Person, Betrag und Zusage gehen mit
   if (Number(alt[FN.coPerson_r]) && !h.num(fd.get("coPersonLookupId"))) { t.lookPlus = { [FN.coPerson_w]: 0 }; t.plus = { CoBetragBerechnet: null, CoBetragFinal: null }; if (X.feat.zusagen) t.plus.ZusageCoLeadTM = false; }
-  else t.leerbar.push("CoBetragFinal"); });
+  else t.leerbar.push("CoBetragFinal");
+  // Ein geänderter Ansatz im Projekt gilt für neue Einsätze. Ein bestehender behält seinen Betrag, solange Kategorie, Menge und Projekt gleich bleiben.
+  const menge = { "Einsatz (Tag)": ["DauerTage", "dauerTage"], "Stunde": ["DauerStunden", "dauerStunden"], "Stück": ["AnzahlStueck", "anzahlStueck"] }[kat];
+  const gleich = alt.Kategorie === kat && Number(alt[FN.projekt_r]) === Number(fd.get("projektLookupId")) && (!menge || Number(alt[menge[0]] || 0) === Number(h.num(fd.get(menge[1])) || 0));
+  if (gleich && voll(alt.BetragBerechnet)) t.weg.push("BetragBerechnet");
+  if (gleich && voll(alt.CoBetragBerechnet) && Number(alt[FN.coPerson_r]) === Number(h.num(fd.get("coPersonLookupId")))) t.weg.push("CoBetragBerechnet"); });
 
 klammer("saveKonzeption", (fd, t) => { const id = bearbeitet(fd), std = h.num(fd.get("aufwandStunden"));
   if (std !== null && std < 0) return "Der Aufwand in Stunden muss grösser als 0 sein.";
   if (!id) return;
   if (aufAbrechnung(state.enriched.konzeption.find((k) => k.id === id))) return GESPERRT("Dieser Aufwand");
   const alt = roh("konzeption", id); if (!alt) return;
-  t.list = L.konzeption; t.id = id; t.alt = alt; t.leerbar = ["Bemerkungen", "BetragFinal"]; });
+  t.list = L.konzeption; t.id = id; t.alt = alt; t.leerbar = ["Bemerkungen", "BetragFinal"];
+  if (alt.Kategorie === fd.get("kategorie") && Number(alt[FN.konz_projekt_r]) === Number(fd.get("projektLookupId")) && Number(alt.AufwandStunden || 0) === Number(std || 0) && voll(alt.BetragBerechnet)) t.weg.push("BetragBerechnet"); });
 
 const P_ZAHL = ["kmZumKunden", "ansatzEinsatz", "ansatzHalbtag", "ansatzCoEinsatz", "ansatzCoHalbtag", "ansatzStunde", "ansatzStueck", "ansatzPauschale", "ansatzKonzeption", "ansatzAdmin", "ansatzKmSpesen", "konzeptionsrahmenTage"];
 klammer("saveProjekt", (fd, t) => { const id = bearbeitet(fd);
@@ -86,6 +93,52 @@ const null0 = (name, form, k, feld) => { const f0 = ctrl[name].bind(ctrl);
     return r; }; };
 null0("openEinsatzForm", "einsatz-form", "einsaetze", [["betragFinal", "BetragFinal"], ["coBetragFinal", "CoBetragFinal"]]);
 if (ctrl.openKonzeptionForm) null0("openKonzeptionForm", "konzeption-form", "konzeption", [["betragFinal", "BetragFinal"]]);
+
+// ── Einsatzformular ────────────────────────────────────────────────────
+const huelle = (obj, name, fn) => { const f0 = obj[name].bind(obj); obj[name] = function (...a) { return fn(f0, ...a); }; };
+// Absage: Die Wegspesen fallen weg (Entscheid des Auftraggebers). Wer trotzdem eine Fahrt verrechnen will, schaltet sie danach wieder ein.
+huelle(ctrl, "efToggleStatus", (f0, btn, wert) => { const r = f0(btn, wert), hid = document.getElementById("status-hid"), weg = document.getElementById("ef-weg-btn");
+  if (hid && /abgesagt/i.test(hid.value) && weg && weg.classList.contains("on")) ctrl.efToggleWeg(); return r; });
+// Projekt erst im Formular gewählt: Die Kilometer des Projekts stehen im Feld, der Betrag dazu wird jetzt auch gerechnet
+huelle(ctrl, "onProjChange", (f0, sel) => { const r = f0(sel), km = document.getElementById("ef-km-inp"); if (km && km.value) ctrl.efCalcKm(km.value); return r; });
+// Kategorien: «Halbtag» nur mit eigenem Ansatz, und auch dann, wenn es keinen Tagesansatz gibt. Eine schon gespeicherte Kategorie bleibt wählbar.
+let katBleibt = null;
+huelle(h, "kategorien", (f0, p) => { if (!p) return f0(p); const k = f0(p).filter((x) => x !== "Einsatz (Halbtag)");
+  if (p.ansatzHalbtag) k.splice(k[0] === "Einsatz (Tag)" ? 1 : 0, 0, "Einsatz (Halbtag)"); if (katBleibt && !k.includes(katBleibt)) k.push(katBleibt); return k; });
+huelle(ctrl, "openEinsatzForm", (f0, ...a) => { const alt = a[0] ? state.enriched.einsaetze.find((e) => e.id === Number(a[0])) : null; katBleibt = alt ? alt.kategorie : null; try { return f0(...a); } finally { katBleibt = null; } });
+// Personensuche: Wird das Feld mit einem halben Namen verlassen, steht wieder die gewählte Person darin. Sichtbarer Name und gespeicherte Person gehören zusammen.
+huelle(h, "taClose", (f0, inp) => { const r = f0(inp); try { const w = inp.closest(".tm-typeahead"), id = w.querySelector(".tm-ta-val").value, it = id && [...w.querySelectorAll(".tm-typeahead-item")].find((x) => x.dataset.id === String(id));
+    const name = it && (it.dataset.name || it.dataset.label || it.textContent.trim()); if (name && inp.value !== name) inp.value = name; } catch (e) { console.error("[TMX]", e); }
+  return r; });
+// Duplizieren eines Einsatzes ohne Lead: Die Kopie bleibt ohne Lead, statt die angemeldete Person zu übernehmen
+huelle(ctrl, "copyEinsatz", (f0, id) => { const e = state.enriched.einsaetze.find((x) => x.id === id), r = f0(id); if (e && !e.personLookupId && X.feat.leadOffen && document.getElementById("einsatz-form")) X.leadOpen(); return r; });
+
+// ── Kennzahlen des Projekts ────────────────────────────────────────────
+// «Total Umsatz» zählte kostenlos abgesagte Einsätze mit. «Offen / abzurechnen» liess Absagen mit Kostenfolge weg, obwohl die Abrechnung sie verrechnet.
+const summen = () => (state.enriched.projekte || []).forEach((p) => { if (!p.einsaetze) return; p.totalEinsaetze = p.einsaetze.filter((e) => e.einsatzStatus !== "abgesagt").reduce((s, e) => s + (e.totalBetrag || 0), 0); p.totalBetrag = p.totalEinsaetze + (p.totalKonzeption || 0); });
+const laden1 = A.loadAll.bind(A); A.loadAll = async function () { const r = await laden1(); try { summen(); } catch (e) { console.error("[TMX]", e); } return r; };
+summen();
+X.after.push(() => { const p = state.selection.projektId && state.enriched.projekte.find((x) => x.id === state.selection.projektId); if (!p || !p.einsaetze) return;
+  document.querySelectorAll(".pd-kpi").forEach((k) => { const l = k.querySelector(".pd-kpi-label"); if (!l || l.textContent.trim() !== "Offen / abzurechnen") return;
+    const es = p.einsaetze.filter((e) => e.abrechnung === "offen" && e.einsatzStatus !== "abgesagt"), v = k.querySelector(".pd-kpi-val"), s = k.querySelector(".pd-kpi-sub");
+    if (v) v.textContent = "CHF " + h.chf(es.reduce((t, e) => t + (e.anzeigeBetrag || 0), 0)); if (s) s.textContent = es.length + " Einsätze offen"; }); });
+
+// ── Outlook-Export mit Uhrzeit ─────────────────────────────────────────
+// Hat ein eintägiger Einsatz Beginn und Ende, steht er mit diesen Zeiten im Kalender (Ortszeit) statt als ganzer Tag.
+if (window.tmIcs) huelle(window.tmIcs, "buildEvent", (f0, e) => { let t = f0(e); try { const r = roh("einsaetze", e.id) || {}, zeit = (v) => /^\d\d:\d\d$/.test(v || "") ? v.replace(":", "") + "00" : "", b = zeit(r.BeginnTM), en = zeit(r.EndeTM), tag = h.toDateInput(e.datum).replace(/-/g, "");
+    if (X.feat.zeiten && b && en && en > b && !(Number(r.DauerTage) > 1) && typeof t === "string") t = t.replace(/DTSTART;VALUE=DATE:\d{8}/, "DTSTART:" + tag + "T" + b).replace(/DTEND;VALUE=DATE:\d{8}/, "DTEND:" + tag + "T" + en); } catch (x) { console.error("[TMX]", x); }
+  return t; });
+
+// ── Abrechnung als PDF ─────────────────────────────────────────────────
+// Die bestehende App schreibt Projekt- und Firmennamen mit HTML-Zeichen ins PDF («&amp;» statt «&»). Hier werden sie zurückgewandelt.
+const klar = (v) => typeof v === "string" ? v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, "&") : Array.isArray(v) ? v.map(klar) : v;
+// Die Bibliothek wird erst beim ersten PDF geladen. Darum wird sie in dem Moment angepasst, in dem die App sie zum ersten Mal anspricht.
+const pdfKlar = (J) => { const K = J && J.jsPDF; if (!K || K.tmxKlar) return;
+  const Neu = function (...b) { const doc = new K(...b), text0 = doc.text.bind(doc); doc.text = (t, ...c) => text0(klar(t), ...c); return doc; };
+  Object.keys(K).forEach((k) => { try { Neu[k] = K[k]; } catch (e) { /* nur lesbar */ } }); Neu.API = K.API; Neu.prototype = K.prototype; Neu.tmxKlar = true;
+  try { Object.defineProperty(J, "jsPDF", { value: Neu, configurable: true, writable: true }); } catch (e) { try { J.jsPDF = Neu; } catch (e2) { /* dann bleibt das PDF wie bisher */ } } };
+if (window.jspdf) pdfKlar(window.jspdf);
+else { let lib; try { Object.defineProperty(window, "jspdf", { configurable: true, get() { try { pdfKlar(lib); } catch (e) { /* PDF wie bisher */ } return lib; }, set(v) { lib = v; } }); } catch (e) { /* PDF wie bisher */ } }
 
 // ── Abrechnung erstellen ───────────────────────────────────────────────
 // Erfolg und PDF gibt es erst, wenn jede Position auf die Abrechnung zeigt. Scheitert etwas, wird alles zurückgenommen.

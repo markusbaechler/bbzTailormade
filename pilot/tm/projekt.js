@@ -112,7 +112,9 @@ X.planZeig = () => { const g = document.querySelector(".tmx-gantt"); if (!g) ret
   g.onscroll = () => { X.planOrt = { pid, x: g.scrollLeft }; }; };
 X.muster = (pid) => { const neu = MUSTER.filter((m) => !steps(pid).some((s) => s.VorlageSchluessel === pid + ":" + m[2]));
   if (!neu.length) return X.msg("Alle Musterschritte sind schon vorhanden. Nichts wurde verdoppelt.", "info");
-  X.run(async () => { for (const m of neu) await X.api.create(L.plan, m[3], null, { ProjektId: pid, VorlageSchluessel: pid + ":" + m[2], Spur: m[0], Art: m[1] }, null); },
+  // Vor dem Anlegen frisch nachlesen: Hat eine Kollegin das Muster inzwischen übernommen, entsteht kein Doppel
+  X.run(async () => { const da = (await X.api.items(L.plan)).map((r) => r.VorlageSchluessel);
+    for (const m of neu) if (!da.includes(pid + ":" + m[2])) await X.api.create(L.plan, m[3], null, { ProjektId: pid, VorlageSchluessel: pid + ":" + m[2], Spur: m[0], Art: m[1] }, null); },
     neu.length + " Musterschritte übernommen. Sie haben noch kein Datum."); };
 X.stepOpen = (id, pid) => {
   const s = id ? X.d.schritte.find((y) => y.id === id) : { ProjektId: pid, Title: "", Art: "Arbeitspaket", Spur: "Konzeption", Beginn: "", Ende: "", VerantwortlichId: "", AbgeschlossenAm: "", WartetAufText: "", AntwortZugesagtAm: "" };
@@ -148,7 +150,9 @@ X.stepSave = async () => { const v = (i) => document.getElementById(i).value, st
   X.close(); X.reload("Planschritt gespeichert.");
 };
 X.stepDel = async () => { const id = X.step.id; if (!confirm("Diesen Planschritt wirklich löschen?")) return;
-  try { await X.api.del(L.plan, id); } catch (e) { return stepErr(e.message || "Fehler beim Löschen."); }
+  // Pendenzen, die zu diesem Schritt gehören, verlieren den Bezug und bleiben bestehen
+  try { for (const a of X.d.aufgaben.filter((x) => Number(x.PlanElementId) === Number(id))) await X.api.patch(L.aufgaben, a.id, { PlanElementId: null });
+    await X.api.del(L.plan, id); } catch (e) { return stepErr(e.message || "Fehler beim Löschen."); }
   X.close(); X.reload("Planschritt gelöscht."); };
 
 // ── Aufgaben ──────────────────────────────────────────────────────────

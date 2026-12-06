@@ -1271,6 +1271,50 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     gleich("S22 (23) ein neuer Einsatz ohne Person wird weiterhin abgewiesen", [await anzahl(p, "EinsaetzeTM"), await offen()], [nE3, true]);
     await zu();
 
+    // (07) Entscheid: Bei einer Absage fallen die Wegspesen weg
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.SpesenBerechnet = 66.5; return ctrl.refresh(); }, e2);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e2); const wegVor = await p.evaluate(() => document.getElementById("ef-weg-btn").classList.contains("on"));
+    await p.evaluate(() => [...document.querySelectorAll(".ef-st-btn")].find((b) => /Kostenfolge/i.test(b.textContent)).click()); const wegNach = await p.evaluate(() => document.getElementById("ef-weg-btn").classList.contains("on")); await ab("einsatz-form");
+    gleich("S26 (07) Absage mit Kostenfolge: die Wegspesen schalten aus und werden mit 0 gespeichert, das Honorar bleibt", [wegVor, wegNach, (await eF(e2)).SpesenBerechnet, /kostenfolge/i.test((await eF(e2)).Status), await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, e2)], [true, false, 0, true, 2400]);
+    // (18) Entscheid: Absage mit Kostenfolge zählt zu «abzurechnen», eine kostenlose Absage nirgends
+    await p.evaluate((i) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields.Status = "abgesagt"; return ctrl.refresh(); }, e1);
+    await p.evaluate((i) => ctrl.openProjekt(i), pid); await p.waitForTimeout(200);
+    gleich("S27 (18) Kennzahlen des Projekts: «Total» ohne die kostenlose Absage, «Offen / abzurechnen» mit der Absage mit Kostenfolge",
+      await p.evaluate((i) => { const pr = state.enriched.projekte.find((x) => x.id === i), k = [...document.querySelectorAll(".pd-kpi")].find((x) => /Offen \/ abzurechnen/.test(x.textContent)); return [pr.totalEinsaetze, k.querySelector(".pd-kpi-val").textContent.replace(/[^0-9.]/g, ""), TMX.abrStand(pr).betrag]; }, pid), [9600, "9600.00", 2400]);
+    await p.evaluate((i) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields.Status = ""; return ctrl.refresh(); }, e1);
+    // (12, 30) Entscheid: Ein neuer Ansatz gilt für neue Einsätze, bestehende behalten ihren Betrag
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.AnsatzEinsatz = 3000; return ctrl.refresh(); }, pid);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e1); await setze("einsatz-form", { ort: "Flawil" }); await ab("einsatz-form");
+    const eNeu = await neuE(pid, "Einsatz (Tag)", { titel: "Nach Tarifwechsel" });
+    gleich("S28 (12, 30) Ansatz von 2400 auf 3000: bestehender Einsatz bleibt nach dem Bearbeiten bei 2400, ein neuer bekommt 3000", [(await eF(e1)).Ort, (await eF(e1)).BetragBerechnet, (await eF(eNeu)).BetragBerechnet], ["Flawil", 2400, 3000]);
+    // (11) Projekt erst im Formular gewählt
+    await p.evaluate(() => ctrl.openEinsatzForm(null)); await p.evaluate(() => { const s = document.querySelector('#einsatz-form select[name="projektLookupId"]'); s.value = "41"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    gleich("S29 (11) Projekt im Formular gewählt: zu den Kilometern des Projekts steht auch der Betrag", await p.evaluate(() => [document.getElementById("ef-km-inp").value, document.getElementById("ef-sp-ber").value]), ["4", "2.8"]);
+    await zu();
+    // (20) Kategorien
+    gleich("S30 (20) «Halbtag» gibt es nur mit eigenem Ansatz, und auch ohne Tagesansatz", await p.evaluate(() => [h.kategorien({ ansatzHalbtag: 1400 }), h.kategorien({ ansatzEinsatz: 2400 }), h.kategorien({ ansatzEinsatz: 2400, ansatzHalbtag: 1400, ansatzStunde: 200 })]), [["Einsatz (Halbtag)"], ["Einsatz (Tag)"], ["Einsatz (Tag)", "Einsatz (Halbtag)", "Stunde"]]);
+    // (21) Personensuche
+    await p.evaluate((i) => ctrl.openProjektForm(i), pid);
+    gleich("S31 (21) Personensuche mit halbem Namen verlassen: es steht wieder die gewählte Person im Feld", await p.evaluate(() => { const w = [...document.querySelectorAll("#projekt-form .tm-typeahead")].find((x) => x.querySelector(".tm-ta-val").value === "201"), inp = w.querySelector(".tm-typeahead-input"), name = inp.value; inp.value = "Amm"; h.taClose(inp); return [inp.value === name, name.length > 3, w.querySelector(".tm-ta-val").value]; }), [true, true, "201"]);
+    await zu();
+    // (22) Entscheid: Uhrzeiten im Outlook-Export
+    gleich("S32 (22) Outlook-Export: mit Beginn und Ende als Termin mit Uhrzeit, ohne Uhrzeit weiterhin ganztägig",
+      await p.evaluate(async ([a, b]) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === a).fields; f.BeginnTM = "08:30"; f.EndeTM = "17:00"; await ctrl.refresh(); const tag = h.toDateInput(f.Datum).replace(/-/g, ""), en = (i) => tmIcs.buildEvent(state.enriched.einsaetze.find((e) => e.id === i));
+        return [en(a).includes("DTSTART:" + tag + "T083000"), en(a).includes("DTEND:" + tag + "T170000"), /DTSTART;VALUE=DATE:\d{8}/.test(en(b))]; }, [e1, eNeu]), [true, true, true]);
+    // (33) Archiviertes Projekt mit offenem Betrag
+    gleich("S33 (33) archiviertes Projekt mit offenem Betrag bleibt unter «Abzurechnen» sichtbar und ist gekennzeichnet", await p.evaluate(async (i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = true; await ctrl.refresh(); ctrl.navigate("abrechnen");
+      const z = [...document.querySelectorAll(".tmx-atab.bereit tbody tr")].find((r) => /Sicherungsprojekt/.test(r.textContent)); return [!!z, !!z && /archiviert/.test(z.textContent)]; }, pid), [true, true]);
+    await p.evaluate((i) => { TM_DEMO.db.ProjekteTM.find((x) => Number(x.id) === i).fields.Archiviert = false; return ctrl.refresh(); }, pid);
+    // (24) Planschritt löschen: die Pendenz verliert den Bezug
+    const [sidS, tidS] = await p.evaluate(async (i) => { TM_DEMO.db.PlanElementeTM.push({ id: "9500", fields: { id: "9500", Title: "Schritt S", ProjektId: i, Art: "Arbeitspaket", Spur: "Präsenz" } }); TM_DEMO.db.ProjektaufgabenTM.push({ id: "9501", fields: { id: "9501", Title: "Pendenz S", ProjektId: i, PlanElementId: 9500 } }); await ctrl.refresh(); return [9500, 9501]; }, pid);
+    await p.evaluate((i) => TMX.stepOpen(i), sidS); await p.evaluate(() => TMX.stepDel()); await p.waitForTimeout(500); await frei();
+    gleich("S34 (24) Planschritt gelöscht: die Pendenz bleibt und verweist nicht mehr auf ihn", [await p.evaluate((i) => TM_DEMO.db.PlanElementeTM.some((x) => Number(x.id) === i), sidS), (await feld(p, "ProjektaufgabenTM", tidS)).PlanElementId == null], [false, true]);
+    // (31) PDF ohne HTML-Zeichen
+    { const lib = (() => { try { return fs.readFileSync(path.join(__dirname, "node_modules", "jspdf/dist/jspdf.umd.min.js")).toString(); } catch (e) { return null; } })();
+      if (lib) { await p.addScriptTag({ content: lib });
+        gleich("S35 (31) PDF: «&» im Projektnamen steht als «&», nicht als «&amp;»", await p.evaluate(() => { const d = new window.jspdf.jsPDF(); d.text("Test &amp; Kunden &lt;A&gt;", 10, 10); const o = d.output(); return [o.includes("Test & Kunden <A>"), o.includes("&amp;"), !!window.jspdf.jsPDF.API]; }), [true, false, true]); }
+      else console.log("  (PDF-Text nicht geprüft: Bibliothek fehlt. Einmal «npm install» im Ordner tests/ ausführen.)"); }
+
     // (14) Projekt löschen: die Marke in den Notizen geht mit
     const nid = await p.evaluate((i) => { const h0 = TM_DEMO.db.CRMHistory[0]; h0.fields.TMProjektIds = ";41;" + i + ";"; return ctrl.refresh().then(() => Number(h0.id)); }, pid);
     await p.evaluate((i) => ctrl._deleteProjektConfirmed(i), pid); await p.waitForTimeout(600); await frei();

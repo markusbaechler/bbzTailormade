@@ -203,12 +203,69 @@ Zwei unabhängige Durchsichten des Programms und ein Abgleich mit der CRM-App ha
 | Auswertung rechnete ohne Wegspesen, die Abrechnung mit | Beide rechnen mit Wegspesen |
 | Speicherprobe: Ein Testeintrag, dessen zweiter Schritt scheiterte, blieb unbemerkt zurück | Er wird vermerkt und am Schluss gelöscht |
 
+### Externe Prüfung vom 6. Dezember 2026
+
+Eine externe Prüfung (ChatGPT, Stand `fd951ac`) nannte 38 Befunde. Alle wurden am aktuellen Stand nachgestellt. Die meisten stammen aus der bestehenden App und gelten dort heute schon. Behoben sind sie im Pilot im Modul `pilot/tm/sicher.js`, das sich vor und hinter die Funktionen der bestehenden App hängt. Die bestehende App bleibt unverändert.
+
+| Nr. | Befund | Jetzt im Pilot |
+|---|---|---|
+| 02 | Abrechnung meldete Erfolg, obwohl eine Position nicht verknüpft war | Erfolg und PDF erst, wenn jede Position auf die Abrechnung zeigt. Sonst wird alles zurückgenommen |
+| 03 | Doppelklick oder zwei Sitzungen erzeugten zwei Abrechnungen | Sperre gegen den zweiten Klick. Vor dem Anlegen wird frisch geprüft, ob eine Position inzwischen abgerechnet ist |
+| 04 | Abgerechneter Einsatz liess sich ändern und löschen, die Abrechnung änderte sich rückwirkend | Ändern und Löschen sind gesperrt, bis die Abrechnung gelöscht ist |
+| 05 | Beim Löschen einer Abrechnung konnte ein Einsatz «abgerechnet» hängen bleiben | Die Abrechnung wird erst gelöscht, wenn keine Position mehr auf sie zeigt |
+| 06, 16 | Von SharePoint abgelehnte Firma, Projekt oder Person galten als gespeichert. Nach einem Fehler blieb ein halbes Projekt zurück | Die Ablehnung ist ein Fehler. Ein halb angelegter Eintrag wird entfernt, der zweite Versuch legt genau einen an |
+| 08 | Negative Stunden oder Stück ergaben ein negatives Honorar | abgewiesen |
+| 09 | Entfernter Co-Referent blieb eingeteilt und verrechnet | Person, Co-Betrag und Co-Zusage gehen mit |
+| 10, 27 | Betrag von Hand, Ort, Bemerkungen und Ansätze liessen sich nicht leeren | Ein geleertes Feld wird geleert. Eine bewusst gesetzte 0 bleibt eine 0 |
+| 11 | Projekt erst im Formular gewählt: Kilometer sichtbar, Betrag 0 | Der Betrag wird gerechnet |
+| 14 | Projekt löschen liess die Marke in den CRM-Notizen stehen | Die Marke wird entfernt, die Notiz bleibt |
+| 19 | Datum der Abrechnung ging beim Wechsel des Reiters verloren | bleibt |
+| 20 | «Halbtag» fehlte ohne Tagesansatz und erschien ohne Halbtagesansatz | Jede Kategorie hängt an ihrem eigenen Ansatz |
+| 21 | Personensuche: sichtbarer Name und gespeicherte Person konnten auseinanderfallen | Beim Verlassen steht wieder die gewählte Person im Feld |
+| 23 | Einsatz ohne Lead liess sich nur nach erneutem «Lead noch offen» ändern | lässt sich direkt ändern |
+| 24 | Gelöschter Planschritt blieb als Nummer in der Pendenz | Der Bezug wird geleert |
+| 29 | Fehlender Zugriff sah aus wie fehlende Liste. Ein gescheitertes Neuladen wurde von der Erfolgsmeldung überdeckt | «Stand der neuen Felder» nennt den Grund. Scheitert das Neuladen, steht das da |
+| 31 | PDF zeigte «&amp;amp;» statt «&» | Klartext |
+| 33 | Archiviertes Projekt mit offenem Betrag verschwand aus «Abzurechnen» | bleibt sichtbar, mit dem Vermerk «archiviert» |
+| 34 | Muster des Projektplans konnte bei zwei Personen doppelt entstehen | Vor dem Anlegen wird frisch nachgelesen |
+| 35 | Die Konsole des Browsers enthielt Notizen und Adressen | Sie nennt nur noch Vorgang und Feldnamen |
+| 36 | Kopie eines Einsatzes ohne Lead bekam die angemeldete Person | bleibt ohne Lead |
+| 37 | Notiz mit Projekt, aber ohne Häkchen «Projektbezug» | Ist ein Projekt gewählt, ist das Häkchen gesetzt |
+| – | Zusatzfund: Ein mehrtägiger Einsatz hatte nach dem Bearbeiten 1 Tag und den Betrag für 1 Tag | Dauer und Betrag bleiben |
+| 13, 17, 38 | Zusage bei Referentenwechsel, Betrag in «Abzurechnen», Pfade für die Hauptadresse | waren auf diesem Stand schon behoben |
+
+**Entscheide des Auftraggebers vom 6. Dezember 2026**
+
+| Nr. | Frage | Entscheid | Umsetzung |
+|---|---|---|---|
+| 01 | Co-Referent zusätzlich verrechnen? | Ja, wie gebaut: Zuschlag nur, wenn im Projekt ein Co-Ansatz steht | unverändert |
+| 04 | Abgerechneten Einsatz ändern? | Nein, zuerst die Abrechnung zurücknehmen | gesperrt |
+| 07 | Wegspesen bei Absage? | Fallen weg | Beim Wählen einer Absage schalten die Wegspesen aus. Wer eine Fahrt trotzdem verrechnen will, schaltet sie danach wieder ein |
+| 12, 30 | Tarifwechsel im Projekt? | Gilt nur für neue Einträge | Ein bestehender Einsatz oder Aufwand behält seinen Betrag, solange Kategorie, Menge und Projekt gleich bleiben |
+| 15 | Kontakt wechselt die Firma? | Der Nachfolger wird Ansprechperson, Ergänzungen über Notizen | keine Änderung |
+| 18 | «Abgesagt mit Kostenfolge» in «Offen / abzurechnen»? | Ja | Die Kennzahl zählt sie mit. «Total Umsatz» zählt kostenlose Absagen nicht mehr |
+| 22 | Uhrzeiten im Outlook-Export? | Ja | Ein eintägiger Einsatz mit Beginn und Ende steht als Termin mit Uhrzeit (Ortszeit), sonst ganztägig |
+| 26 | Drei oder mehr Referenten? | Selten, mit zwei Erfassungen lösbar | keine Änderung |
+
+**Aus der externen Prüfung offen**
+
+| Nr. | Punkt | Einordnung |
+|---|---|---|
+| 12 | Nach einem Tarifwechsel zeigt das Formular zurückgerechnete Kilometer. Der gespeicherte Betrag bleibt richtig | Braucht zwei neue Spalten (Kilometer, Ansatz je Einsatz) |
+| 22 | Mehrtägiger Einsatz steht im Kalender und im Export am ersten Tag | wie die bestehende App |
+| 24 | Eine Pendenz lässt sich abhaken und verwerfen, aber nicht umbenennen oder neu terminieren | Funktionslücke, kein Fehler |
+| 25 | Wer als «Verantwortlich» wählbar ist; archivierte Kontakte in der Personensuche | Braucht ein Merkmal «internes Team» in den Daten |
+| 28 | Zwischen Prüfen und Schreiben kann eine fremde Änderung im selben Feld überschrieben werden. Die bestehenden Formulare schreiben alle Felder | Zeitfenster von Bruchteilen einer Sekunde. Ein vollständiger Schutz braucht die Versionsprüfung von SharePoint und ist nur gegen den echten SharePoint prüfbar |
+| 32 | Eine falsch zugeordnete Notiz lässt sich nur neu erfassen | bewusste Vereinfachung |
+| 34 | Muster gleichzeitig von zwei Personen | Das Fenster ist klein, ganz sicher nur mit einer eindeutigen Spalte in SharePoint |
+
 **Neu für den Go-Live**
 
 | Teil | Zweck |
 |---|---|
 | **Speicherprobe** im Benutzermenü | Prüft gegen den echten SharePoint jede Art von Speichern mit eigenen Testeinträgen, liest zurück, vergleicht und löscht wieder. Nur möglich, wenn das Speichern nicht gesperrt ist |
 | `tools/build_pilot.py --golive` und `--zurueck` | Spielt die neue Fassung in den Hauptordner ein und nimmt sie wieder zurück. Die bestehende App liegt dazwischen in `basis/` |
+| Prüfblock S | Nachtests zur externen Prüfung: Abrechnung mit Teilfehlern, Schutz abgerechneter Positionen, bestehende Formulare, Entscheide des Auftraggebers |
 | Prüfblock M | Die bestehenden Funktionen im Pilot: Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Exporte, Löschen |
 | Prüfblock H | Go-Live-Probe in einer Kopie: einspielen, im Browser prüfen, zurücknehmen |
 
@@ -333,7 +390,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live: 484 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
+Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live und den Korrekturen aus der externen Prüfung: 520 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
 
 Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 

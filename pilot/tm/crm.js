@@ -177,7 +177,8 @@ X.aktSave = () => { const st = X.form, text = val("tmx-ak-text"), datum = val("t
   if (!datum) return fehler("Bitte ein Datum wählen.");
   merkeLead(lead);
   const f = { Datum: U.sp(datum) };
-  if (hat("Projektbezug")) f.Projektbezug = chk("tmx-ak-pb");
+  // Ist ein Projekt gewählt, hat die Notiz Projektbezug: Beide Angaben sagen dasselbe
+  if (hat("Projektbezug")) f.Projektbezug = chk("tmx-ak-pb") || (X.feat.notizProjekte && st.tags.length > 0);
   if (hat("Kontaktart") && (st.id || art)) f.Kontaktart = art || "";
   if (hat("Leadbbz") && (st.id || lead)) f.Leadbbz = lead || "";
   if (st.id || text) f.Notizen = text || null;

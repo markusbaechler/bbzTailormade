@@ -37,7 +37,8 @@ ui.render = function (html) { render0(html);
 
 const STATUS = { erstellt: "blue", versendet: "plan", bezahlt: "ok" };
 X.views.abrechnen = () => {
-  const zeilen = state.enriched.projekte.filter((p) => !p.archiviert).map((p) => ({ p, s: X.abrStand(p) })).filter((x) => x.s.e.length || x.s.k.length)
+  // Auch ein archiviertes Projekt steht hier, solange darin etwas abzurechnen ist: Sonst verschwände der Betrag mit dem Archivieren.
+  const zeilen = state.enriched.projekte.map((p) => ({ p, s: X.abrStand(p) })).filter((x) => x.s.e.length || x.s.k.length)
     .sort((a, b) => b.s.betrag - a.s.betrag || String(a.p.title || "").localeCompare(String(b.p.title || ""), "de"));
   const total = sum(zeilen, (x) => x.s.betrag), jahr = new Date().getFullYear();
   const heute = U.today(), ohneRef = state.enriched.projekte.filter((p) => !p.archiviert).flatMap((p) => (p.einsaetze || []).filter((e) => !e.personLookupId && e.einsatzStatus !== "abgesagt" && OFFEN.includes(e.abrechnung) && h.toDateInput(e.datum) && h.toDateInput(e.datum) < heute));
@@ -46,7 +47,7 @@ X.views.abrechnen = () => {
   const tile = (label, val, sub) => '<div class="tmx-stat"><span class="tmx-stat-l">' + label + '</span><span class="tmx-stat-v">' + val + '</span><span class="tmx-stat-s">' + sub + "</span></div>";
 
   const bereit = zeilen.length ? '<div class="tmx-tscroll"><table class="tmx-table tmx-atab bereit"><thead><tr><th>Projekt</th><th>Umfang</th><th class="num">Betrag</th><th></th></tr></thead><tbody>' +
-    zeilen.map(({ p, s }) => '<tr><td><span class="tmx-zl">' + X.firmaKachel(p.firmaName) + '<span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>" + esc(p.firmaName || "") + " · #" + esc(p.projektNr || p.id) + "</small></span></span></td>" +
+    zeilen.map(({ p, s }) => '<tr><td><span class="tmx-zl">' + X.firmaKachel(p.firmaName) + '<span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>" + esc(p.firmaName || "") + " · #" + esc(p.projektNr || p.id) + (p.archiviert ? ' · <span class="tmx-z gray">archiviert</span>' : "") + "</small></span></span></td>" +
       "<td>" + [s.e.length ? anz(s.e.length, "Einsatz", "Einsätze") : "", s.k.length ? anz(s.k.length, "Aufwand", "Aufwände") : ""].filter(Boolean).join(" · ") +
         (s.klaer ? '<small class="warn">' + anz(s.klaer, "Aufwand", "Aufwände") + " mit «Klärung nötig»</small>" : "") + (s.spaeter ? "<small>später dazu: " + chf0(s.spaeter) + " geplant</small>" : "") + "</td>" +
       '<td class="num"><b>' + chf0(s.betrag) + "</b></td>" +
