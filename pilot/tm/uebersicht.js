@@ -66,7 +66,7 @@ X.views.uebersicht = () => {
   ui.render('<div class="tmx-dash tmx-start"><div class="tmx-dash-in">' +
     '<header class="tmx-dash-h"><div><p>' + tag + " · KW " + U.kw(t) + "</p><h1>" + gruss + "</h1></div></header>" +
     '<div class="tmx-dgrid"><div class="tmx-dcol">' +
-      '<section class="tmx-dcard" id="tmx-ueb-einsaetze"><div class="tmx-dcard-h"><b>Nächste Einsätze</b><button class="tmx-dlink" onclick="TMX.go(\'planen\')">Zum Kalender' + icon("pfeil") + '</button></div><div class="tmx-dcard-b">' + eHtml + "</div></section></div>" +
+      '<section class="tmx-dcard" id="tmx-ueb-einsaetze"><div class="tmx-dcard-h"><b>Nächste Einsätze</b><button class="tmx-dlink" onclick="TMX.calAlle()">Zum Kalender' + icon("pfeil") + '</button></div><div class="tmx-dcard-b">' + eHtml + "</div></section></div>" +
     '<div class="tmx-dcol">' +
       '<section class="tmx-dcard" id="tmx-ueb-aufgaben"><div class="tmx-dcard-h"><b>' + (nurIch ? "Meine Aufgaben" : "Aufgaben") + ' <span class="cnt">' + faellig.length + "</span></b>" +
         (kannIch ? '<div class="tmx-seg klein" role="group" aria-label="Aufgaben von">' + seg("ich", "Meine") + seg("alle", "Alle") + "</div>" : "") + '</div><div class="tmx-dcard-b">' + aHtml + "</div></section>" +

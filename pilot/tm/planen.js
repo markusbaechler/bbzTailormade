@@ -4,7 +4,9 @@
 const X = window.TMX, U = X.u, esc = U.esc, FN = window.tmF, E = X.L.einsaetze;
 const av = (id, cls) => '<span class="tmx-av ' + (cls || "") + '" title="' + esc(U.name(id)) + '">' + esc(U.ini(id)) + "</span>";
 const vor = (id) => U.name(id).split(" ")[0];
-const visible = (x) => !X.cal.person || x.lead === X.cal.person || x.co === X.cal.person;
+// «proj» ist das Projekt, auf das der Kalender eingeschränkt ist; «projTab» das Projekt, das als Reiter angeboten wird
+const imProj = (x) => !X.cal.proj || (!!x.p && x.p.id === X.cal.proj);
+const visible = (x) => imProj(x) && (!X.cal.person || x.lead === X.cal.person || x.co === X.cal.person);
 const roh = (id) => state.data.einsaetze.find((r) => Number(r.id) === id) || {};
 const namen = (x) => [x.lead, x.co].filter(Boolean).map(vor).join(", ");
 const mit = (x, me) => !!me && (x.lead === me || x.co === me);
@@ -108,13 +110,19 @@ const lage = (alle) => {
   const jeTag = "<span>Einsätze je Tag:</span>" + leg("k n1", "1") + leg("k n2", "2") + leg("k n3", "3 und mehr") + leg("k open", "Referent offen");
   const legende = c.mode === "woche" ? "" : klein ? '<div class="tmx-callegende">' + jeTag + "</div>"
     : '<div class="tmx-callegende breit">' + leg("e own", me ? "mit mir" : "eigene") + leg("e", "andere") + (X.feat.zusagen ? leg("e q", "Zusage offen (mit «?»)") : "") + leg("e open", "Referent offen") + '</div><div class="tmx-callegende schmal">' + jeTag + "</div>";
-  const wer = c.person ? (c.person === me ? "meine Einsätze" : "Einsätze von " + U.name(c.person)) : "";
+  const pj = c.proj ? U.proj(c.proj) : null;
+  const wer = [pj ? "Projekt " + pj.title : "", c.person ? (c.person === me ? "meine Einsätze" : "Einsätze von " + U.name(c.person)) : ""].filter(Boolean).join(", ");
   return { c, t, me, r, jeder, all, tage, inRange, klein, body, legende, wer };
 };
 X.views.planen = () => {
   const { c, t, me, r, jeder, all, tage, inRange, body, legende } = lage(false);
   // Personen als Knöpfe: nur wer im gezeigten Zeitraum einen Einsatz hat (als Lead oder Co-Lead), mit der Anzahl. Die eigene Person steht vorn.
-  const imB = jeder.filter((x) => x.d >= r.von && x.d <= r.bis), zahl = new Map();
+  const imB = jeder.filter((x) => imProj(x) && x.d >= r.von && x.d <= r.bis), zahl = new Map();
+  // Reiter «Projekt» und «Alle Einsätze»: nur wenn der Kalender von einem Einsatz dieses Projekts aus geöffnet wurde
+  const pt = c.projTab ? U.proj(c.projTab) : null; if (!pt) c.proj = c.projTab = 0;
+  const nP = pt ? jeder.filter((x) => x.p && x.p.id === pt.id && x.d >= r.von && x.d <= r.bis).length : 0, nA = jeder.filter((x) => x.d >= r.von && x.d <= r.bis).length;
+  const ptab = (an, id, text, n) => '<button class="' + (an ? "on" : "") + '" aria-pressed="' + an + '" onclick="TMX.calProj(' + id + ')">' + esc(text) + " <small>" + n + "</small></button>";
+  const projekt = pt ? '<div class="tmx-chips tmx-jahre tmx-calwer tmx-calproj" id="tmx-cal-proj" role="group" aria-label="Einsätze dieses Projekts oder alle Einsätze">' + ptab(c.proj === pt.id, pt.id, pt.title, nP) + ptab(!c.proj, 0, "Alle Einsätze", nA) + "</div>" : "";
   imB.forEach((x) => [x.lead, x.co].filter(Boolean).forEach((id) => zahl.set(id, (zahl.get(id) || 0) + 1)));
   if (c.person && !zahl.has(c.person)) zahl.set(c.person, 0); // eine gewählte Person bleibt sichtbar, auch wenn sie im neuen Zeitraum frei ist
   const leute = [...zahl.keys()].sort((a, b) => (b === me) - (a === me) || zahl.get(b) - zahl.get(a) || U.name(a).localeCompare(U.name(b), "de"));
@@ -124,11 +132,11 @@ X.views.planen = () => {
   const sel = all.find((x) => x.id === c.sel) || null;
   // Rechts steht ein gewählter Einsatz oder die Liste eines Tages
   ui.render('<div class="tmx-wrap"><div class="tmx-shell">' +
-    '<div class="tmx-main"><div class="tmx-toolbar" data-kopf="weg"><div><div class="tmx-title" data-kopf="t">' + r.titel + '</div><div class="tmx-meta" data-kopf="k">' + [r.zusatz, zahlE(inRange.length), c.person ? "nur " + (c.person === me ? "meine" : esc(U.name(c.person))) : ""].filter(Boolean).join(" · ") + "</div></div>" +
+    '<div class="tmx-main"><div class="tmx-toolbar" data-kopf="weg"><div><div class="tmx-title" data-kopf="t">' + r.titel + '</div><div class="tmx-meta" data-kopf="k">' + [r.zusatz, zahlE(inRange.length), c.proj && pt ? "nur " + esc(pt.title) : "", c.person ? "nur " + (c.person === me ? "meine" : esc(U.name(c.person))) : ""].filter(Boolean).join(" · ") + "</div></div>" +
       '<div class="tmx-tools" data-kopf="r"><div class="tmx-toggle" role="group" aria-label="Ansicht">' + MODI.map((m) => '<button class="' + (c.mode === m[0] ? "active" : "") + '" aria-pressed="' + (c.mode === m[0]) + '" onclick="TMX.calMode(\'' + m[0] + "')\">" + m[1] + "</button>").join("") + "</div>" +
       '<div class="tmx-nav3"><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(-1)" aria-label="Zurück">‹</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(0)">Heute</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(1)" aria-label="Weiter">›</button></div>' +
       X.ausKnopf("tmx-cal-aus", "TMX.calAus(this)") + '<button class="tm-btn tm-btn-sm tm-btn-primary" data-action="new-einsatz" data-projekt-id="">+ Einsatz</button></div></div>' +
-      wer + '<div class="tmx-body">' + body + legende + "</div></div>" +
+      projekt + wer + '<div class="tmx-body">' + body + legende + "</div></div>" +
     (sel ? '<div class="tmx-detail" id="tmx-cal-seite"><div class="tmx-dp-head"><span>Einsatz</span><button class="tmx-x" onclick="TMX.calSel(' + sel.id + ')" aria-label="Einzelheiten schliessen">✕</button></div><div class="tmx-dp-scroll">' + detail(sel) + "</div></div>"
       : c.tag ? tagListe(c.tag, tage.get(c.tag) || [], me) : "") +
     "</div></div>");
@@ -159,7 +167,14 @@ X.calDay = (d) => { const c = X.cal; c.tag = c.tag === d && !c.sel ? null : d; c
 X.calWoche = (d) => { const c = X.cal; c.mode = "woche"; c.anchor = d; c.tag = null; ctrl.render(); };
 X.calMonat = (d) => { const c = X.cal; c.mode = "monat"; c.anchor = d; c.tag = null; ctrl.render(); };
 // Von anderen Seiten her: den Einsatz im Kalender zeigen, mit seinen Einzelheiten
-X.calJump = (id, d) => { const c = X.cal; if (c.mode !== "woche") c.mode = "monat"; c.anchor = d; c.sel = id; c.tag = null; c.person = 0; c.zeig = true; if (state.filters.route !== "planen") X.go("planen"); else ctrl.render(); };
+X.calProj = (id) => { const c = X.cal; c.proj = id || 0; c.tag = null; if (c.proj && c.sel) { const s = U.einsaetze().find((x) => x.id === c.sel); if (!s || !s.p || s.p.id !== c.proj) c.sel = null; } ctrl.render(); };
+// Kalender über die Navigation: ohne Einschränkung auf ein Projekt
+// Wird der Kalender anders geöffnet als aus einem Einsatz heraus (Navigation, Verweis), zeigt er wieder alle Einsätze ohne Projekt-Reiter
+let sprung = false; const nav0 = ctrl.navigate.bind(ctrl);
+ctrl.navigate = function (r) { if (r === "planen" && !sprung) X.cal.proj = X.cal.projTab = 0; return nav0.apply(null, arguments); };
+X.calAlle = () => X.go("planen");
+X.calJump = (id, d) => { const c = X.cal; if (c.mode !== "woche") c.mode = "monat"; c.anchor = d; c.sel = id; c.tag = null; c.person = 0; c.zeig = true;
+  const e = U.einsaetze().find((x) => x.id === Number(id)); c.proj = c.projTab = e && e.p ? e.p.id : 0; if (state.filters.route !== "planen") { sprung = true; try { X.go("planen"); } finally { sprung = false; } } else ctrl.render(); };
 
 // ── Schnelländerungen am Einsatz ───────────────────────────────────────
 X.zusage = (id, feld) => { const k = feld === "lead" ? "ZusageLeadTM" : "ZusageCoLeadTM", war = U.ja(roh(id)[k]);

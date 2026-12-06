@@ -255,9 +255,9 @@ X.sel = (name, id, opts) => '<select class="tmx-in" id="' + name + '">' + opts.m
 
 X.init = async () => {
   const nav = document.querySelector(".tm-nav");
-  if (nav && !nav.querySelector("[data-xroute]")) nav.insertAdjacentHTML("afterbegin", '<button class="tm-nav-btn" data-xroute="planen" onclick="TMX.go(\'planen\')">Kalender</button>');
+  if (nav && !nav.querySelector("[data-xroute]")) nav.insertAdjacentHTML("afterbegin", '<button class="tm-nav-btn" data-xroute="planen" onclick="TMX.calAlle()">Kalender</button>');
   const bn = document.getElementById("tm-bottom-nav");
-  if (bn && !bn.querySelector("[data-xroute]")) bn.insertAdjacentHTML("afterbegin", '<button class="tm-bn-item" data-xroute="planen" onclick="TMX.go(\'planen\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Kalender</span></button>');
+  if (bn && !bn.querySelector("[data-xroute]")) bn.insertAdjacentHTML("afterbegin", '<button class="tm-bn-item" data-xroute="planen" onclick="TMX.calAlle()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Kalender</span></button>');
   const right = document.querySelector(".tm-header-right");
   const pille = C.modus === "pilot" ? '<span class="tmx-pill" title="' + (C.nurLesen ? "Der Pilot zeigt die echten Daten. Speichern ist gesperrt, es wird nichts geändert." : "Der Pilot arbeitet mit den echten Daten. Was hier gespeichert wird, steht in SharePoint.") + '"><b>Pilot</b><span> · echte Daten, ' + (C.nurLesen ? "nur lesen" : "Speichern möglich") + "</span></span>"
     : C.modus === "demo" ? '<span class="tmx-pill" title="Nichts wird gespeichert. Nach dem Neuladen ist alles wieder im Anfangszustand."><b>Entwurf</b><span> · Beispieldaten</span></span>' : "";
