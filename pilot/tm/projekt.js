@@ -122,13 +122,18 @@ X.stepOpen = (id, pid) => {
   const f = (label, html) => '<label class="tmx-f"><span>' + label + "</span>" + html + "</label>", inp = (id2, type, v, ph) => '<input class="tmx-in" id="' + id2 + '" type="' + type + '" value="' + esc(v || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">";
   X.modal('<div class="tmx-modal" role="dialog" aria-modal="true" aria-label="Planschritt"><div class="tmx-modal-h"><div><b>' + (id ? "Planschritt bearbeiten" : "Planschritt erfassen") + "</b><small>" + esc(p ? p.title + " · " + p.firmaName : "") + '</small></div><button onclick="TMX.close()" aria-label="Schliessen">✕</button></div>' +
     '<div class="tmx-modal-b"><div id="tmx-s-err"></div>' + f("Bezeichnung", inp("tmx-s-titel", "text", s.Title, "z. B. Unterlagen erstellen")) +
-    '<div class="tmx-f2">' + f("Art", X.sel("tmx-s-art", s.Art, [["Arbeitspaket", "Arbeitspaket (Zeitbalken)"], ["Gate", "Gate (Zieldatum)"]].concat(s.Art && !["Arbeitspaket", "Gate"].includes(s.Art) ? [[s.Art, s.Art]] : []))) + f("Spur", X.sel("tmx-s-spur", s.Spur, SPUREN.filter((x) => x !== "Präsenz").concat(s.Spur && (s.Spur === "Präsenz" || !SPUREN.includes(s.Spur)) ? [s.Spur] : []).map((x) => [x, x]))) + "</div>" +
-    '<div class="tmx-f2">' + f("Beginn oder Zieldatum", inp("tmx-s-von", "date", s.Beginn)) + f("Ende (nur Arbeitspaket)", inp("tmx-s-bis", "date", s.Ende)) + "</div>" +
+    '<div class="tmx-f2">' + f("Art", X.sel("tmx-s-art", s.Art, [["Arbeitspaket", "Arbeitspaket (Zeitbalken)"], ["Gate", "Gate (Zieldatum)"]].concat(s.Art && !["Arbeitspaket", "Gate"].includes(s.Art) ? [[s.Art, s.Art]] : [])).replace("<select ", '<select onchange="TMX.stepArt()" ')) + f("Spur", X.sel("tmx-s-spur", s.Spur, SPUREN.filter((x) => x !== "Präsenz").concat(s.Spur && (s.Spur === "Präsenz" || !SPUREN.includes(s.Spur)) ? [s.Spur] : []).map((x) => [x, x]))) + "</div>" +
+    '<div class="tmx-f2">' + f("Beginn", inp("tmx-s-von", "date", s.Beginn)).replace("<span>", '<span id="tmx-s-von-l">') + f("Ende", inp("tmx-s-bis", "date", s.Ende)).replace('<label class="tmx-f"', '<label class="tmx-f" id="tmx-s-bis-f"') + "</div>" +
+    '<div class="tmx-hint" style="padding:0 0 8px">Ohne Datum steht der Schritt nicht auf der Zeitachse, sondern darunter bei «Noch ohne Datum».</div>' +
     '<div class="tmx-f2">' + f("Verantwortlich", X.sel("tmx-s-wer", s.VerantwortlichId || "", [["", "Niemand"]].concat(wer(s.VerantwortlichId).map((i) => [i, U.name(i) || "Person Nr. " + i])))) +
     '<label class="tmx-f"><span>Stand</span><span style="display:flex;align-items:center;gap:8px;min-height:34px;font-size:13px;text-transform:none;letter-spacing:0;color:#1a2332;font-weight:600"><input type="checkbox" id="tmx-s-fertig"' + (s.AbgeschlossenAm ? " checked" : "") + ' style="width:18px;height:18px">Abgeschlossen</span></label></div>' +
     '<div class="tmx-f2">' + f("Warten auf (optional)", inp("tmx-s-warten", "text", s.WartetAufText, "z. B. Freigabe durch HR")) + f("Antwort zugesagt bis", inp("tmx-s-zugesagt", "date", s.AntwortZugesagtAm)) + "</div></div>" +
     '<div class="tmx-modal-f">' + (id ? '<button class="tmx-btn red" style="margin-right:auto" onclick="TMX.stepDel()">Löschen</button>' : "") + '<button class="tmx-btn" onclick="TMX.close()">Abbrechen</button><button class="tmx-btn pri" onclick="TMX.stepSave()">✓ Speichern</button></div></div>');
-};
+  X.stepArt(); };
+// Ein Gate hat ein einziges Datum: Das Feld «Ende» verschwindet, ein dort schon eingetragenes Datum wird zum Zieldatum
+X.stepArt = () => { const art = document.getElementById("tmx-s-art"), von = document.getElementById("tmx-s-von"), bis = document.getElementById("tmx-s-bis"), l = document.getElementById("tmx-s-von-l"), fb = document.getElementById("tmx-s-bis-f"); if (!art || !von || !bis) return;
+  const gate = art.value === "Gate"; if (gate && !von.value && bis.value) von.value = bis.value; if (gate) bis.value = "";
+  if (l) l.textContent = gate ? "Zieldatum" : "Beginn"; if (fb) fb.style.visibility = gate ? "hidden" : ""; };
 // Auswahl «Verantwortlich»: Wer schon eingetragen ist, bleibt wählbar, auch wenn die Person nie einen Einsatz geleitet hat
 const wer = (id) => { const t = U.team(); return id && !t.includes(Number(id)) ? t.concat([Number(id)]) : t; };
 const stepErr = (t) => { document.getElementById("tmx-s-err").innerHTML = '<div class="tmx-err">' + esc(t) + "</div>"; };
@@ -136,6 +141,9 @@ X.stepSave = async () => { const v = (i) => document.getElementById(i).value, st
   if (!titel) return stepErr("Bitte eine Bezeichnung eingeben.");
   if (!gate && v("tmx-s-von") && v("tmx-s-bis") && v("tmx-s-bis") < v("tmx-s-von")) return stepErr("Das Ende liegt vor dem Beginn.");
   const alt = st.id ? X.d.schritte.find((y) => y.id === st.id) : null;
+  // Nur ein Ende eingetragen: Der Schritt gehört trotzdem auf die Zeitachse, als eintägiges Arbeitspaket
+  if (!v("tmx-s-von") && v("tmx-s-bis")) document.getElementById("tmx-s-von").value = v("tmx-s-bis");
+  const ohneDatum = !v("tmx-s-von");
   const f = { ProjektId: st.pid, Art: v("tmx-s-art"), Spur: v("tmx-s-spur"), Beginn: U.sp(v("tmx-s-von")), Ende: gate ? null : U.sp(v("tmx-s-bis")), VerantwortlichId: Number(v("tmx-s-wer")) || null,
     AbgeschlossenAm: document.getElementById("tmx-s-fertig").checked ? U.sp((alt && alt.AbgeschlossenAm) || U.today()) : null, WartetAufText: v("tmx-s-warten").trim() || null, AntwortZugesagtAm: U.sp(v("tmx-s-zugesagt")) };
   if (!st.id) f.VorlageSchluessel = st.pid + ":eigen-" + Date.now();
@@ -147,7 +155,7 @@ X.stepSave = async () => { const v = (i) => document.getElementById(i).value, st
       if (Object.keys(g).length) await X.api.patch(L.plan, st.id, g); } }
   catch (e) { return stepErr(e.message || "Fehler beim Speichern."); }
   finally { X.laeuft = false; }
-  X.close(); X.reload("Planschritt gespeichert.");
+  X.close(); X.reload(ohneDatum ? "Planschritt gespeichert. Ohne Datum steht er unter der Zeitachse bei «Noch ohne Datum»." : "Planschritt gespeichert.");
 };
 X.stepDel = async () => { const id = X.step.id; if (!confirm("Diesen Planschritt wirklich löschen?")) return;
   // Pendenzen, die zu diesem Schritt gehören, verlieren den Bezug und bleiben bestehen

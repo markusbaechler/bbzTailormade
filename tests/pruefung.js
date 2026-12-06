@@ -804,6 +804,18 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("PL3 ein Klick auf einen Schritt öffnet ihn zum Bearbeiten", await p.evaluate(() => (document.querySelector(".tmx-modal-h b") || {}).textContent), "Planschritt bearbeiten"); await p.evaluate(() => TMX.close());
   await p.click("#tmx-pp .tmx-g-ohne button >> nth=0"); await p.waitForTimeout(100);
   gleich("PL3a auch ein Schritt ohne Datum lässt sich öffnen", await p.evaluate(() => [(document.querySelector(".tmx-modal-h b") || {}).textContent, document.getElementById("tmx-s-von").value]), ["Planschritt bearbeiten", ""]); await p.evaluate(() => TMX.close());
+  // Gate: ein einziges Datum. Ein ins Feld «Ende» getipptes Datum geht nicht verloren, sondern wird zum Zieldatum
+  { const gp = await p.evaluate(() => state.selection.projektId);
+    await p.evaluate((i) => TMX.stepOpen(null, i), gp); await p.fill("#tmx-s-titel", "Prüf-Gate Zieldatum"); await p.fill("#tmx-s-bis", "2027-01-20"); await p.selectOption("#tmx-s-art", "Gate");
+    gleich("PL3b Gate: «Ende» verschwindet, das dort getippte Datum wird zum Zieldatum", await p.evaluate(() => [document.getElementById("tmx-s-von").value, document.getElementById("tmx-s-bis").value, document.getElementById("tmx-s-bis-f").style.visibility, document.getElementById("tmx-s-von-l").textContent]), ["2027-01-20", "", "hidden", "Zieldatum"]);
+    await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+    const g = await p.evaluate(() => TMX.d.schritte.find((s) => s.Title === "Prüf-Gate Zieldatum"));
+    gleich("PL3c das Gate ist mit Datum gespeichert und steht auf der Zeitachse", [g && g.Beginn, g && g.Art, await p.evaluate(() => /Prüf-Gate Zieldatum/.test((document.querySelector(".tmx-gantt") || {}).textContent || ""))], ["2027-01-20", "Gate", true]);
+    await p.evaluate((i) => TMX.stepOpen(null, i), gp); await p.fill("#tmx-s-titel", "Prüf-Paket nur Ende"); await p.fill("#tmx-s-bis", "2027-01-22"); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+    const a = await p.evaluate(() => TMX.d.schritte.find((s) => s.Title === "Prüf-Paket nur Ende"));
+    gleich("PL3d Arbeitspaket nur mit Ende: steht als eintägiger Schritt auf der Zeitachse", [a && a.Beginn, a && a.Ende], ["2027-01-22", "2027-01-22"]);
+    for (const x of [g, a]) if (x) { await p.evaluate((i) => TMX.stepOpen(i), x.id); p.once("dialog", (d) => d.accept()); await p.evaluate(() => TMX.stepDel()); await ruhe(p); await p.evaluate(() => { const b = [...document.querySelectorAll(".tmx-modal button, .tm-modal button")].find((b) => /^(Ja|Löschen|Endgültig)/.test(b.textContent.trim())); if (b) b.click(); }); await ruhe(p); }
+    gleich("PL3e die Prüfschritte sind wieder entfernt", await p.evaluate(() => TMX.d.schritte.filter((s) => /^Prüf-/.test(s.Title)).length), 0); }
   // Grosses Projekt: 38 zusätzliche Einsätze über gut ein Jahr, zum Teil an zwei Tagen hintereinander (nur im Browser, nichts wird gespeichert)
   await p.evaluate(() => { const es = state.enriched.einsaetze, pr = state.enriched.projekte.find((x) => x.id === 41), muster = es.filter((e) => e.projektLookupId === 41), t0 = new Date(), neu = [];
     for (let i = 0; i < 38; i++) { const d = new Date(t0.getFullYear(), t0.getMonth() - 3, 3 + i * 11 - (i % 3 === 1 ? 10 : 0)), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
