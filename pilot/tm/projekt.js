@@ -224,7 +224,12 @@ const ueberblick = (p) => {
     box("Letzte Notiz aus CRM", ns.length, nHtml, "Alle Notizen", "TMX.pdSet('notizen')") +
     (F.richtwert ? kurstage(p) : "") + "</div></div>";
 };
-const TABS = { ueberblick: ueberblick, notizen: notizen, planauf: (p) => '<div class="tmx-tab">' + innen(plan(p)) + innen(aufgaben(p)) + "</div>" };
+// Lässt sich ein Teil nicht zeichnen, steht der Grund an seiner Stelle. Der Rest der Seite bleibt benutzbar.
+const sicher = (was, fn) => { try { return fn(); } catch (e) { console.error("[TMX] " + was, e); if (window.debug && window.debug.err) window.debug.err("TMX " + was, e);
+  const ort = String((e && e.stack) || "").split("\n").slice(1, 3).map((z) => z.trim().replace(/https?:\/\/[^ )]*\//g, "")).join(" · ");
+  return '<div class="tmx-tab"><div class="tmx-box tmx-zeichenfehler"><div class="tmx-box-h"><b>' + esc(was) + ' lässt sich gerade nicht anzeigen</b></div><div class="tmx-hint" style="padding:0">Die Daten sind gespeichert. Bitte diese Meldung weitergeben:<br><code>' + esc(String((e && e.message) || e)) + (ort ? " · " + esc(ort) : "") + "</code></div></div></div>"; } };
+const TABS = { ueberblick: (p) => sicher("Der Überblick", () => ueberblick(p)), notizen: (p) => sicher("Die Notizen", () => notizen(p)),
+  planauf: (p) => '<div class="tmx-tab">' + innen(sicher("Der Projektplan", () => plan(p))) + innen(sicher("Die Aufgabenliste", () => aufgaben(p))) + "</div>" };
 X.pdSet = (tab) => { X.pdTab = tab; const u = state.ui; u.selectedProjektEinsatzId = u.selectedProjektKonzId = null; ctrl.render(); };
 X.pdReal = (tab) => { X.pdTab = null; ctrl.setTab("projekt-detail", tab); };
 // Ein Projekt öffnet immer im Überblick, ausser ein Ziel ist ausdrücklich genannt
@@ -233,7 +238,9 @@ ctrl.openProjekt = function (id) { const n = X.pdNext; X.pdNext = null; X.pdTab 
 X.openProjektReal = (id, tab) => { state.filters.activeTab["projekt-detail"] = tab; X.pdNext = "real"; ctrl.openProjekt(id); };
 X.after.push(() => {
   const wrap = document.querySelector(".pd-tabs-wrap"), p = U.proj(state.selection.projektId); if (!wrap || !p) return;
-  const F = X.feat, nA = F.aufgaben ? tasks(p.id).filter((a) => a.Status === "offen").length : kundenOffen(p).length, nN = notes(p).length, rw = X.richtwert(p.id);
+  // Die Zahlen in den Reitern dürfen die Reiter nicht verhindern: Scheitert eine, fehlt nur die Zahl
+  const zahl = (fn) => { try { return fn(); } catch (e) { console.error("[TMX] Reiter", e); return 0; } };
+  const F = X.feat, nA = zahl(() => F.aufgaben ? tasks(p.id).filter((a) => a.Status === "offen").length : kundenOffen(p).length), nN = zahl(() => notes(p).length), rw = zahl(() => X.richtwert(p.id)) || null;
   const btn = (t) => '<button class="pd-tab' + (X.pdTab === t[0] ? " active" : "") + '" onclick="TMX.pdSet(\'' + t[0] + "')\">" + t[1] + "</button>";
   const k = wrap.querySelector('[data-tab="konzeption"]'), s = wrap.querySelector('[data-tab="stammdaten"]');
   if (k) k.textContent = "Aufwand"; if (s) s.textContent = "Stammdaten";
