@@ -7,7 +7,7 @@ Der Go-Live ist vorbereitet und in einer Kopie geprobt. Jede Stufe hat ein Krite
 | Adresse | Heute | Nach Stufe 4 |
 |---|---|---|
 | `https://markusbaechler.github.io/bbzTailormade/` | bestehende App | neue Fassung |
-| `https://markusbaechler.github.io/bbzTailormade/pilot/` | Pilot, schreibgeschützt | Pilot, schreibgeschützt |
+| `https://markusbaechler.github.io/bbzTailormade/pilot/` | Pilot, ab Stufe 2 mit Speichern | Pilot |
 
 ## Stufe 1 · Pilot auf den neuen Stand bringen
 
@@ -25,7 +25,7 @@ Bis hier ist das Speichern nur gegen einen nachgebauten SharePoint geprüft. Die
 
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 2.1 | Schreibsperre im Pilot aufheben (`pilot/tm/config.js`, Wert `nurLesen` auf `false`), neu bauen, einchecken | Claude Code, nach Freigabe |
+| 2.1 | Schreibsperre im Pilot aufheben (`pilot/tm/config.js`, Wert `nurLesen` auf `false`), neu bauen, einchecken. **Erledigt am 6. Dezember 2026 nach Freigabe**; wirksam, sobald der Stand auf `main` ist | Claude Code |
 | 2.2 | Pilot neu laden. Oben steht «Pilot · echte Daten, Speichern möglich» | Auftraggeber |
 | 2.3 | Kürzel oben rechts → **Speicherprobe** → «Probe starten». Dauer etwa eine Minute | Auftraggeber |
 | 2.4 | «Ergebnis kopieren» und an Claude Code geben, auch wenn alles bestanden ist | Auftraggeber |

@@ -1469,7 +1469,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     ok("H1 die bestehende App liegt unverändert in basis/", ["index.html", "app.js", "app.css"].every((f) => lies(path.join(kopie, "basis"), f).equals(lies(ROOT, f))));
     ok("H2 die produktive Fassung im Hauptordner erlaubt das Speichern und nutzt die bisherige Adresse", /nurLesen: false/.test(String(lies(kopie, "tm/config.js"))) && /redirectUri: "https:\/\/markusbaechler\.github\.io\/bbzTailormade\/"/.test(String(lies(kopie, "tm/config.js"))));
     ok("H3 Service Worker, Symbole und Titel bleiben die der bestehenden App", /register\('\/bbzTailormade\/service-worker\.js'\)/.test(String(lies(kopie, "index.html"))) && /<title>TM-App · bbz st\.gallen<\/title>/.test(String(lies(kopie, "index.html"))));
-    ok("H4 der Pilot bleibt schreibgeschützt", /nurLesen: true/.test(String(lies(kopie, "pilot/tm/config.js"))));
+    ok("H4 die Einstellung des Pilots bleibt beim Go-Live, wie sie ist", lies(kopie, "pilot/tm/config.js").equals(lies(ROOT, "pilot/tm/config.js")));
     const nachGolive = baum(kopie); bau();
     gleich("H5 ein erneuter Bau nach dem Go-Live ändert nichts", baum(kopie).filter((x, i) => x !== nachGolive[i]), []);
     let abbruch = ""; try { bau("--golive"); } catch (e) { abbruch = String(e.stdout || "") + String(e.stderr || ""); }
