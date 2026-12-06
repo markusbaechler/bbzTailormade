@@ -114,9 +114,9 @@ X.stepSave = async () => { const v = (i) => document.getElementById(i).value, st
   if (!st.id) f.VorlageSchluessel = st.pid + ":eigen-" + Date.now();
   if (X.laeuft) return; X.laeuft = true; // ein Doppelklick darf den Schritt nicht zweimal anlegen
   try { if (!st.id) await X.api.create(L.plan, titel, null, f, st.merk);
-    else { const g = {}, neu = Object.assign({ Title: titel }, f), dat = (x) => /^\d{4}-\d{2}-\d{2}/.test(String(x)) ? String(x).slice(0, 10) : String(x == null ? "" : x);
+    else { const g = {}, neu = Object.assign({ Title: titel }, f), DAT = ["Beginn", "Ende", "AbgeschlossenAm", "AntwortZugesagtAm"], dat = (x, k) => DAT.includes(k) && x ? String(x).slice(0, 10) : String(x == null ? "" : x);
       // nur schicken, was geändert wurde: Was jemand anders inzwischen in einem anderen Feld gespeichert hat, bleibt stehen
-      Object.keys(neu).forEach((k) => { if (!alt || dat(neu[k]) !== dat(alt[k])) g[k] = neu[k]; });
+      Object.keys(neu).forEach((k) => { if (!alt || dat(neu[k], k) !== dat(alt[k], k)) g[k] = neu[k]; });
       if (Object.keys(g).length) await X.api.patch(L.plan, st.id, g); } }
   catch (e) { return stepErr(e.message || "Fehler beim Speichern."); }
   finally { X.laeuft = false; }

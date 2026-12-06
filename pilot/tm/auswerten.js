@@ -15,7 +15,7 @@ X.awRows = (z) => { const inR = (d) => { const s = h.toDateInput(d); return s >=
     const std = (p.konzeintraege || []).reduce((s, k) => s + (k.aufwandStunden || 0), 0), done = es.filter((e) => h.toDateInput(e.datum) < t).length;
     // Beträge wie in der Abrechnung: Ein Einsatz «abgesagt mit Kostenfolge» wird verrechnet und zählt mit, als Einsatz gezählt wird er nicht
     const geld = (p.einsaetze || []).filter((e) => e.einsatzStatus !== "abgesagt" && inR(e.datum));
-    const posten = geld.filter((e) => e.abrechnung !== "keine Verrechnung").map((e) => [e.totalBetrag || 0, e.abrechnung === "abgerechnet", h.toDateInput(e.datum) < t])
+    const posten = geld.filter((e) => e.abrechnung !== "keine Verrechnung").map((e) => [(e.totalBetrag || 0) + (e.spesenBerechnet || 0), e.abrechnung === "abgerechnet", h.toDateInput(e.datum) < t]) // mit Wegspesen, wie die Abrechnung
       .concat(ks.filter((k) => k.verrechenbar === "verrechenbar").map((k) => [k.anzeigeBetrag || 0, k.abrechnung === "abgerechnet", true]));
     const sum = (f) => posten.filter(f).reduce((s, x) => s + x[0], 0);
     const next = alle.map((e) => h.toDateInput(e.datum)).filter((d) => d >= t).sort()[0] || null;

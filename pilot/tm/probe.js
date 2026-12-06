@@ -15,7 +15,8 @@ X.probeLauf = async () => {
   const aus = (name, grund) => { res.push({ name, ok: null, detail: grund }); };
   const soll = (was, ist, erw) => { const a = ist == null ? "" : String(ist), b = erw == null ? "" : String(erw); if (a !== b) throw new Error(was + ": gelesen «" + a + "», erwartet «" + b + "»"); };
   const nr = (v) => Number(v) || 0;
-  const neu = async (list, lookups, f) => { const id = await X.api.create(list, marke, lookups, f, null); angelegt.push([list, id]); return id; };
+  // Auch ein Eintrag, dessen zweiter Schritt scheitert, wird vermerkt und am Schluss gelöscht
+  const neu = async (list, lookups, f) => { const m = {}; try { return await X.api.create(list, marke, lookups, f, m); } finally { if (m.id) angelegt.push([list, m.id]); } };
   const lies = (list, id) => X.api.item(list, id);
   let fid, kid, pid, eid;
 

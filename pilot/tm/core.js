@@ -11,6 +11,8 @@ const esc = (s) => h.esc(s == null ? "" : String(s));
 // ── Datenzugriff ───────────────────────────────────────────────────────
 // Lesen und Schreiben laufen über die Anmeldung der bestehenden App (tmApi.req).
 class Konflikt extends Error {}
+// Antwort der REST-Schnittstelle: das erste Feld, das SharePoint abgelehnt hat
+const abgelehnt = (r) => { const v = r && ((r.d && r.d.ValidateUpdateListItem) || r.value), zs = (v && v.results) || (Array.isArray(v) ? v : []); return zs.find((z) => z && z.HasException) || null; };
 const base = async (list) => "https://graph.microsoft.com/v1.0/sites/" + (await A.siteId()) + "/lists/" + encodeURIComponent(list);
 const sperre = () => { if (C.nurLesen) throw new Error(window.TM_SCHUTZ.MSG); };
 const gleich = (v) => (v == null || v === false || v === "" ? "" : String(v).toLowerCase());
@@ -43,8 +45,7 @@ const api = X.api = {
   async del(list, id) { sperre(); return A.deleteItem(list, id); },
   // Lookup der TM-Listen über SharePoint-REST (wie die App). Ein leerer Wert leert das Feld.
   // Diese Schnittstelle antwortet auch dann mit «in Ordnung», wenn sie ein Feld abgelehnt hat. Die Ablehnung steht in der Antwort.
-  async lookup(list, id, vals) { sperre(); const r = await A.patchLookups(list, id, vals), v = r && ((r.d && r.d.ValidateUpdateListItem) || r.value), zs = (v && v.results) || (Array.isArray(v) ? v : []);
-    const f = zs.find((z) => z && z.HasException); if (f) throw new Error("SharePoint hat die Änderung nicht gespeichert (" + (f.FieldName || "Feld") + (f.ErrorMessage ? ": " + f.ErrorMessage : "") + ").");
+  async lookup(list, id, vals) { sperre(); const r = await A.patchLookups(list, id, vals), f = abgelehnt(r); if (f) throw new Error("SharePoint hat die Änderung nicht gespeichert (" + (f.FieldName || "Feld") + (f.ErrorMessage ? ": " + f.ErrorMessage : "") + ").");
     return r; },
   // Schnelländerung: vorher prüfen, ob der Eintrag noch so aussieht wie auf dem Bildschirm
   async pruefe(list, id, erwartet) {
@@ -57,7 +58,7 @@ const api = X.api = {
 // Wechselt die Person eines Einsatzes, gilt ihre Zusage nicht für die neue Person. Das Formular der bestehenden App kennt die Zusage nicht.
 const lookups0 = A.patchLookups.bind(A);
 A.patchLookups = async (list, id, vals) => { const r0 = list === L.einsaetze && X.feat.zusagen ? (state.data.einsaetze || []).find((x) => Number(x.id) === Number(id)) : null, res = await lookups0(list, id, vals);
-  if (r0) { const z = {}, neuP = (w, r) => w in vals && vals[w] != null && String(Number(vals[w]) || "") !== String(Number(r0[r]) || "");
+  if (r0 && !abgelehnt(res)) { const z = {}, neuP = (w, r) => w in vals && vals[w] != null && String(Number(vals[w]) || "") !== String(Number(r0[r]) || "");
     if (neuP(FN.person_w, FN.person_r) && U.ja(r0.ZusageLeadTM)) z.ZusageLeadTM = false; if (neuP(FN.coPerson_w, FN.coPerson_r) && U.ja(r0.ZusageCoLeadTM)) z.ZusageCoLeadTM = false;
     if (Object.keys(z).length) await api.patch(list, id, z); }
   return res; };
@@ -192,10 +193,11 @@ X.reload = async (text) => { await ctrl.refresh(); if (text) X.msg(text); };
 // Speichern mit ehrlicher Rückmeldung: Erfolg erst, wenn SharePoint bestätigt hat
 X.run = async (fn, text) => {
   if (X.laeuft) return false; X.laeuft = true;
+  document.body.classList.add("tmx-busy"); // solange gespeichert wird, nimmt die Seite keinen Klick an: Sonst ginge er unbemerkt verloren
   try { await fn(); await X.reload(text); return true; }
   catch (e) { if (e instanceof Konflikt) await X.reload().catch(() => {}); else ctrl.render(); // ein angeklicktes Häkchen darf nicht stehen bleiben, wenn nichts gespeichert ist
     X.msg(e.message || "Fehler beim Speichern.", "error"); return false; }
-  finally { X.laeuft = false; }
+  finally { X.laeuft = false; document.body.classList.remove("tmx-busy"); }
 };
 
 // ── Navigation: eigene Bereiche neben den bestehenden ──────────────────
@@ -216,9 +218,13 @@ ctrl.render = function () {
 X.go = (r) => ctrl.navigate(r);
 X.modal = (html) => ui.renderModal(html);
 // Wird ein Formular geschlossen, dessen Eintrag erst zur Hälfte angelegt ist (nur der Titel), wird dieser Rest wieder entfernt.
-X.close = () => { const st = X.form || X.step, m = st && st.merk; X.form = null; X.step = null; ui.closeModal();
-  if (m && m.id && m.halb) { m.halb = false; api.del(m.list, m.id).then(() => X.reload("Der unvollständig gespeicherte Eintrag wurde verworfen."),
-    () => X.reload().catch(() => {}).then(() => X.msg("Ein Eintrag wurde nur teilweise gespeichert. Bitte in der Liste öffnen und ergänzen oder löschen.", "error"))); } };
+// Das gilt für jeden Weg, ein Formular zu schliessen, auch für den Klick neben das Formular: Darum hängt es am Schliessen selbst.
+const raeume = () => { const ms = [X.form, X.step].map((st) => st && st.merk).filter((m) => m && m.id && m.halb); X.form = null; X.step = null;
+  ms.forEach((m) => { m.halb = false; api.del(m.list, m.id).then(() => X.reload("Der unvollständig gespeicherte Eintrag wurde verworfen."),
+    () => X.reload().catch(() => {}).then(() => X.msg("Ein Eintrag wurde nur teilweise gespeichert. Bitte in der Liste öffnen und ergänzen oder löschen.", "error"))); }); };
+const zu0 = ui.closeModal.bind(ui); ui.closeModal = function () { raeume(); return zu0(); };
+const zuC0 = ctrl.closeModal.bind(ctrl); ctrl.closeModal = function () { raeume(); return zuC0(); };
+X.close = () => ui.closeModal();
 X.sel = (name, id, opts) => '<select class="tmx-in" id="' + name + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(id == null ? "" : id) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
 
 X.init = async () => {

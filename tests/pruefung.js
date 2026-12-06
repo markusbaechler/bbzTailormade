@@ -526,6 +526,33 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("R6 «Abzurechnen» nennt den vergangenen Einsatz ohne Referent, er zählt nicht zum Betrag", ohneR.slice(0, 2), [true, true]);
   await p.click(".tmx-ohneref .tmx-klink"); await p.waitForTimeout(150);
   gleich("R7 der Hinweis führt zum Einsatz im Kalender", [await p.evaluate(() => state.filters.route), await p.evaluate(() => TMX.cal.sel)], ["planen", ohneR[2]]);
+  // Befunde der Gegenprüfung
+  const nT2 = await anzahl(p, "CRMTasks");
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Halb, Klick daneben");
+  await p.evaluate(() => { const p0 = TMX.api.patch; TMX.api.patch = async () => { TMX.api.patch = p0; throw new Error("HTTP 429: zu viele Anfragen"); }; });
+  await p.click("#tmx-form-ok"); await ruhe(p);
+  const halb = [await anzahl(p, "CRMTasks")];
+  await p.evaluate(() => document.getElementById("tm-modal-bd").dispatchEvent(new MouseEvent("click", { bubbles: true }))); await p.waitForTimeout(400); await ruhe(p);
+  gleich("R8 Klick neben das Formular entfernt den halben Eintrag ebenfalls", halb.concat([await anzahl(p, "CRMTasks"), await p.evaluate(() => !TMX.form)]), [nT2 + 1, nT2, true]);
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.fill("#tmx-au-titel", "Fertig gespeichert"); await speichern(p);
+  await p.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await p.evaluate(() => ctrl.closeModal()); await p.waitForTimeout(400); await ruhe(p);
+  gleich("R9 ein später geschlossenes Formular löscht keinen fertigen Eintrag", [await anzahl(p, "CRMTasks"), (await letzter(p, "CRMTasks")).Title], [nT2 + 1, "Fertig gespeichert"]);
+  await p.evaluate(() => { TMX.zeit(4, "BeginnTM", "07:45"); TMX.zeit(4, "EndeTM", "16:15"); }); await p.waitForTimeout(900); await ruhe(p);
+  gleich("R10 zweite Uhrzeit, eingegeben während die erste speichert, geht nicht verloren", [(await feld(p, "EinsaetzeTM", 4)).BeginnTM, (await feld(p, "EinsaetzeTM", 4)).EndeTM], ["07:45", "16:15"]);
+  const busy = await p.evaluate(async () => { const l = TMX.run(() => new Promise((r) => setTimeout(r, 60)), ""); const an = document.body.classList.contains("tmx-busy"); await l; return [an, document.body.classList.contains("tmx-busy")]; });
+  gleich("R11 während des Speicherns nimmt die Seite keinen Klick an, danach wieder", busy, [true, false]);
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); await p.fill("#tmx-s-titel", "2026-12-01 Kickoff vorbereiten"); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+  gleich("R12 Bezeichnung, die mit einem Datum beginnt, wird ganz gespeichert", (await feld(p, "PlanElementeTM", rSid)).Title, "2026-12-01 Kickoff vorbereiten");
+  await p.evaluate((i) => TMX.stepOpen(i), rSid); await p.fill("#tmx-s-titel", "2026-12-01 Kickoff durchführen"); await p.click('.tmx-modal-f .tmx-btn.pri'); await ruhe(p);
+  gleich("R13 … und eine Änderung hinter dem Datum wird bemerkt", (await feld(p, "PlanElementeTM", rSid)).Title, "2026-12-01 Kickoff durchführen");
+  const ab = await p.evaluate(async () => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => x.id === "4").fields; f.ZusageLeadTM = true; await ctrl.refresh(); const alt = f.PersonLookupId0LookupId;
+    TM_DEMO.lehneAb = true; let m = ""; try { await TMX.api.lookup("EinsaetzeTM", 4, { PersonLookupId0: Number(alt) === 103 ? 102 : 103 }); } catch (e) { m = e.message; } TM_DEMO.lehneAb = false;
+    return [/nicht gespeichert/.test(m), f.ZusageLeadTM === true, f.PersonLookupId0LookupId === alt]; });
+  gleich("R14 lehnt SharePoint die neue Person ab: Fehlermeldung, Person und Zusage bleiben", ab, [true, true, true]);
+  const ausw = await p.evaluate(async () => { ctrl.navigate("auswertung"); const lies = () => document.querySelector(".tmx-umsatz").textContent.replace(/\s/g, ""); const vor = lies();
+    TM_DEMO.db.EinsaetzeTM.forEach((x) => { if (x.fields.PersonLookupId0LookupId && !x.fields.SpesenBerechnet) x.fields.SpesenBerechnet = 77.35; });
+    await ctrl.refresh(); return vor !== lies(); });
+  ok("R15 die Auswertung rechnet die Wegspesen mit", ausw);
   await p.close();
 
   // Speicherprobe: spielt jede Schreibart durch und räumt wieder auf

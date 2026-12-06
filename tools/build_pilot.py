@@ -138,7 +138,8 @@ def schreibe(ziel, js, v, demo=False, live=False):
 def stand():
     js = app_js()
     quellen = [quelle() / "index.html", quelle() / "app.css"] + [TM / t for t in TEILE + STILE + ["config.js", "schutz.js"]]
-    return js, hashlib.sha256((js + stempel(quellen)).encode("utf-8")).hexdigest()[:10]
+    quellen += sorted((TM / "fonts").glob("*"))
+    return js, hashlib.sha256((js + stempel(quellen) + LIVE_CONFIG).encode("utf-8")).hexdigest()[:10]
 
 
 def golive():
@@ -178,7 +179,7 @@ def main():
     for schalter, demo, live in (("--demo", True, False), ("--live", False, True)):
         if schalter in sys.argv:
             ziel = pathlib.Path(sys.argv[sys.argv.index(schalter) + 1]).resolve()
-            if ziel in (ROOT, PILOT, TM, BASIS):
+            if ziel in (ROOT, BASIS) or PILOT in [ziel, *ziel.parents] or (ROOT / "tm") in [ziel, *ziel.parents]:
                 sys.exit("Bau abgebrochen: Dieser Ordner gehört zur App. Bitte einen eigenen Ordner angeben.")
             schreibe(ziel, js, v, demo=demo, live=live)
             print(("Demo" if demo else "Produktive Fassung") + f" gebaut, Stand {v}: {ziel}")

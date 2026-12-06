@@ -564,6 +564,7 @@ body.tmx-mod {
   /* Projektseite: Rückweg und Schwesterprojekte statt der Seitenspalte */
   .pd-sidebar { display:none !important; }
   .pd-mob-back { display:none !important; }
+  body.tmx-busy, body.tmx-busy * { cursor:progress !important; } body.tmx-busy * { pointer-events:none; }
   .tmx-pfirma { cursor:pointer; } .tmx-pfirma:hover, .tmx-pfirma:focus-visible { text-decoration:underline; }
   .tmx-pkopf { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; margin-bottom:10px; }
   .tmx-back { border:none; background:none; padding:0; margin:0; font:600 13px var(--font-body); color:var(--accent-mid); cursor:pointer; }

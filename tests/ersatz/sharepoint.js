@@ -90,6 +90,8 @@
       // Diese Schnittstelle schreibt Lookups und Link-Felder (Form «Adresse, Beschreibung»). Andere Felder schreibt die App über Graph.
       const link = (n) => /^Link/.test(n), fv = body().formValues || [], fremd = fv.find((f) => { const c = spalte(m[1], f.FieldName); return !link(f.FieldName) && (!c || c.art !== "lookup"); });
       if (fremd) return fehler(400, "Feld «" + fremd.FieldName + "» ist kein Lookup dieser Liste");
+      // Echtes Verhalten bei einem abgelehnten Wert: HTTP 200, der Fehler steht im Feld, gespeichert wird nichts
+      if (window.TM_DEMO && window.TM_DEMO.lehneAb) return json({ d: { ValidateUpdateListItem: { results: fv.map((f) => ({ FieldName: f.FieldName, HasException: true, ErrorMessage: "Wert abgelehnt" })) } } });
       fv.forEach((f) => { if (link(f.FieldName)) { if (f.FieldValue) it.fields[f.FieldName] = { Url: String(f.FieldValue).split(", ")[0], Description: String(f.FieldValue).split(", ")[1] || "" }; else delete it.fields[f.FieldName]; return; }
         const k = f.FieldName + "LookupId"; if (f.FieldValue === "" || f.FieldValue === "0" || f.FieldValue == null) delete it.fields[k]; else it.fields[k] = String(f.FieldValue); });
       return json({ d: { ValidateUpdateListItem: { results: fv.map((f) => ({ FieldName: f.FieldName, HasException: false })) } } }); }

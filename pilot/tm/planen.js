@@ -136,9 +136,11 @@ X.calJump = (id, d) => { const c = X.cal; if (c.mode !== "woche") c.mode = "mona
 X.zusage = (id, feld) => { const k = feld === "lead" ? "ZusageLeadTM" : "ZusageCoLeadTM", war = U.ja(roh(id)[k]);
   return X.run(() => X.api.patchGeprueft(E, id, { [k]: war }, { [k]: !war }), war ? "Zusage steht wieder auf «geplant»." : "Zusage bestätigt."); };
 // Gespeichert wird beim Verlassen des Feldes, nicht bei jeder Ziffer: Sonst ginge eine halb getippte Uhrzeit an SharePoint.
-X.zeit = (id, feld, v) => { const r = roh(id); if ((r[feld] || "") === (v || "")) return; const b = feld === "BeginnTM" ? v : r.BeginnTM || "", e = feld === "EndeTM" ? v : r.EndeTM || "";
-  if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { X.msg("Bitte die Uhrzeit als Stunden und Minuten eingeben, zum Beispiel 08:30.", "error"); return ctrl.render(); }
-  if (b && e && e <= b) { X.msg("Das Ende liegt nicht nach dem Beginn. Die Uhrzeit wurde nicht gespeichert.", "error"); return ctrl.render(); }
+// Läuft noch ein Speichern (etwa des anderen Zeitfelds), wartet die Eingabe und wird danach gespeichert.
+X.zeit = (id, feld, v) => { if (X.laeuft) { setTimeout(() => X.zeit(id, feld, v), 250); return; }
+  const r = roh(id); if (!r || (r[feld] || "") === (v || "")) return; const b = feld === "BeginnTM" ? v : r.BeginnTM || "", e = feld === "EndeTM" ? v : r.EndeTM || "";
+  if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { X.msg("Bitte die Uhrzeit als Stunden und Minuten eingeben, zum Beispiel 08:30.", "error"); return void setTimeout(() => ctrl.render(), 0); }
+  if (b && e && e <= b) { X.msg("Das Ende liegt nicht nach dem Beginn. Die Uhrzeit wurde nicht gespeichert.", "error"); return void setTimeout(() => ctrl.render(), 0); }
   return X.run(() => X.api.patchGeprueft(E, id, { [feld]: r[feld] }, { [feld]: v || null }), v ? "Uhrzeit gespeichert." : "Uhrzeit entfernt."); };
 X.assign = (id, pid) => X.run(async () => { await X.api.pruefe(E, id, { [FN.person_r]: "" });
   await X.api.lookup(E, id, { [FN.person_w]: pid }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); },

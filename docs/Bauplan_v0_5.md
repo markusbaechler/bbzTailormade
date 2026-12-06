@@ -137,6 +137,13 @@ Zwei unabhängige Durchsichten des Programms und ein Abgleich mit der CRM-App ha
 | Vergangene Einsätze ohne Referent fehlten in «Abzurechnen» ohne Hinweis | «Abzurechnen» nennt sie mit Betrag und führt zum Einsatz im Kalender |
 | Wurde ein Projekt gelöscht, blieben seine Pendenzen und Planschritte in SharePoint | Sie werden mitgelöscht |
 | Lange Spaltenlisten: Die App las nur die erste Seite der Antwort von Microsoft | Sie liest alle Seiten |
+| Ein Klick neben ein Formular liess einen halb angelegten Eintrag stehen | Jeder Weg, ein Formular zu schliessen, räumt ihn weg |
+| Eine zweite Uhrzeit, eingegeben während die erste speicherte, ging verloren | Sie wartet und wird danach gespeichert |
+| Während des Speicherns ging ein Klick unbemerkt verloren | Die Seite nimmt in dieser Zeit sichtbar keinen Klick an |
+| Planschritt: Eine Bezeichnung, die mit einem Datum beginnt, galt nach einer Änderung dahinter als unverändert | Nur Datumsfelder werden als Datum verglichen |
+| Lehnte SharePoint eine neue Person ab, fiel die Zusage trotzdem auf «geplant» zurück | Die Zusage bleibt, die App meldet den Fehler |
+| Auswertung rechnete ohne Wegspesen, die Abrechnung mit | Beide rechnen mit Wegspesen |
+| Speicherprobe: Ein Testeintrag, dessen zweiter Schritt scheiterte, blieb unbemerkt zurück | Er wird vermerkt und am Schluss gelöscht |
 
 **Neu für den Go-Live**
 
@@ -265,7 +272,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 327 Prüfungen bestanden.
+Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 335 Prüfungen bestanden.
 
 **Nicht geprüft**
 

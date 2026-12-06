@@ -68,6 +68,8 @@ In dieser Zeit laufen drei Apps auf denselben Daten. Das ist unkritisch: Die bes
 
 Der Befehl sichert die bestehende App nach `basis/` und schreibt die neue Fassung in den Hauptordner. Anmeldung, Symbole, Titel und Service Worker bleiben die der bestehenden App. Eine neue Adresse in der App-Registrierung braucht es nicht.
 
+**Nach dem Umstellen:** Der Hauptordner ist ab dann ein Erzeugnis des Befehls. Änderungen an der bestehenden App gehören in `basis/`, Änderungen an den neuen Teilen in `pilot/tm/`. Wer direkt im Hauptordner ändert, verliert die Änderung beim nächsten Bau.
+
 **Zurück:** `python3 tools/build_pilot.py --zurueck`, einchecken, auf `main` übernehmen. Danach steht die bestehende App Byte für Byte wieder im Hauptordner. Die Daten in SharePoint sind davon nicht betroffen: Die bestehende App ignoriert die neuen Felder und Listen.
 
 ## Von Hand zu prüfen
