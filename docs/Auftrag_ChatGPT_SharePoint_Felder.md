@@ -1,6 +1,6 @@
 # bbz Tailormade · Auftrag an ChatGPT: neue Felder und Listen in SharePoint
 
-**Stand 5. Dezember 2026 | gehört zu Bauplan 0.5**
+**Stand 6. Dezember 2026, nach dem dritten Klicktest | gehört zu Bauplan 0.5**
 
 Dieser Auftrag ist vollständig. Er braucht keine weiteren Unterlagen. Er wird zusammen mit dem Auftraggeber im Browser ausgeführt.
 
@@ -8,12 +8,29 @@ Dieser Auftrag ist vollständig. Er braucht keine weiteren Unterlagen. Er wird z
 
 Die TM-App hat neue Teile erhalten (Uhrzeiten, Zusagen, Projektbezug bei Aktivitäten, Richtwert, Pendenzen, Projektplan). Jeder Teil ist bereits eingebaut und bleibt ausgeschaltet, bis seine Felder in SharePoint vorhanden sind. Die App erkennt die Felder beim Start von selbst. Dieser Auftrag legt die Felder an.
 
+**Die App erkennt ein Feld nur am internen Namen.** Den Typ prüft sie nicht. Eine Spalte mit richtigem Namen und falschem Typ schaltet den Teil ein, und das Speichern scheitert später. Darum ist die Typprüfung in Abschnitt 5 Pflicht.
+
 | Angabe | Wert |
 |---|---|
 | Site | `https://bbzsg.sharepoint.com/sites/CRM` |
 | Umgebung | produktive Site (Entscheid des Auftraggebers vom 5. Dezember 2026, keine Test-Site) |
 | Umfang | 7 neue Spalten auf 3 bestehenden Listen, 2 neue Listen mit 7 und 10 Spalten, 1 Prüfung ohne Änderung |
-| Wirkung, solange etwas fehlt | Der betreffende Teil der App bleibt unsichtbar. Nichts geht kaputt. |
+| Wirkung, solange etwas fehlt | Der betreffende Teil bleibt ausgeschaltet. Nichts geht kaputt. Einzelheiten in der folgenden Tabelle |
+| Stand der App | Pilot unter `https://markusbaechler.github.io/bbzTailormade/pilot/`, zeigt die echten Daten und speichert nichts. 274 automatische Prüfungen bestanden |
+
+**Was die App heute ohne die neuen Felder zeigt**
+
+| Teil | Ohne die Felder | Mit den Feldern |
+|---|---|---|
+| Uhrzeiten im Kalender | Einsätze erscheinen als Tageseinträge | Beginn und Ende je Einsatz |
+| Zusagen der Referenten | keine Zusage-Anzeige | «geplant» oder «bestätigt» je Lead und Co-Lead |
+| Einsatz ohne Referent planen | Die App verlangt einen Lead | Einsatz lässt sich als «Referent offen» planen |
+| Aktivität mit Projektbezug | Der Reiter «Notizen» im Projekt zeigt alle Notizen des Kunden und sagt das | Notizen lassen sich einem Projekt zuordnen |
+| Richtwert Konzeption | Auswertung ohne Richtwert | Kurstage je Projekt, Richtwert in der Auswertung |
+| Pendenzen je Projekt | Der Reiter «Plan & Aufgaben» zeigt die Aufgaben beim Kunden | Eigene Aufgaben je Projekt |
+| Projektplan | Der Plan zeigt nur die Einsätze auf der Zeitachse | Eigene Schritte in sieben Spuren |
+
+Die Reiter «Plan & Aufgaben» und «Notizen» sind seit dem zweiten Klicktest immer sichtbar. Sie nennen im Wortlaut, welche Liste oder welches Feld fehlt.
 
 ## 2. Regeln
 
@@ -159,6 +176,8 @@ Je neue Spalte müssen drei Werte stimmen:
 
 `InternalName` muss genau dem Spaltennamen aus der Tabelle entsprechen.
 
+Stimmt der Typ nicht: anhalten und melden. Die Spalte nicht löschen und nicht ändern. Die App zeigt den Teil in diesem Fall als «eingeschaltet», obwohl er nicht speichern kann.
+
 ## 6. Schlussprüfung in der App (durch den Auftraggeber)
 
 1. `https://markusbaechler.github.io/bbzTailormade/pilot/` öffnen und anmelden.
@@ -176,6 +195,8 @@ Je neue Spalte müssen drei Werte stimmen:
 | Projektplan | Paket 5 |
 
 Steht bei einer Zeile «wartet auf SharePoint», nennt die App darunter das fehlende Feld im Wortlaut. Diesen Text an Claude Code weitergeben.
+
+«Eingeschaltet» heisst: Die Felder sind unter dem richtigen Namen vorhanden. Das Speichern in die neuen Felder ist damit nicht geprüft. Der Pilot ist schreibgeschützt. Das Speichern wird nach der Freigabe des Auftraggebers mit Testeinträgen geprüft (Bauplan 0.5, Abschnitt 9, Schritt 4).
 
 ## 7. Protokoll
 
@@ -209,4 +230,6 @@ Nach der Sitzung gehen diese drei Dinge an Claude Code:
 | Punkt | Einordnung |
 |---|---|
 | Bezeichnungen in der SharePoint-Oberfläche | Sie können je nach Version leicht anders lauten. Massgebend sind Typ und interner Name gemäss Abschnitt 5. |
+| Speichern in die neuen Felder gegen den echten SharePoint | Nicht geprüft. Geprüft ist gegen einen nachgebauten SharePoint. |
+| Lead-Person von einem Einsatz entfernen (Nachschlagespalte leeren) | Verhalten des echten SharePoint nicht bestätigt. Betrifft «Einsatz ohne Referent planen». |
 | Spaltenname `Status` in der neuen Liste | Vermutung: SharePoint vergibt den internen Namen `Status`. Nicht geprüft. Die Prüfung in Abschnitt 3, Punkt 6, zeigt es. Bei `Status0` anhalten und melden. |
