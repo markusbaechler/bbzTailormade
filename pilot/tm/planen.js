@@ -144,7 +144,7 @@ X.assign = (id, pid) => X.run(async () => { await X.api.pruefe(E, id, { [FN.pers
   await X.api.lookup(E, id, { [FN.person_w]: pid }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); },
   U.name(pid) + " ist zugeteilt." + (X.feat.zusagen ? " Die Zusage steht noch auf «geplant»." : ""));
 X.unassign = (id) => X.run(async () => { await X.api.pruefe(E, id, { [FN.person_r]: roh(id)[FN.person_r] });
-  await X.api.lookup(E, id, { [FN.person_w]: "" }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); }, "Der Einsatz ist wieder als «Referent offen» markiert.");
+  await X.api.lookup(E, id, { [FN.person_w]: 0 }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); }, "Der Einsatz ist wieder als «Referent offen» markiert.");
 X.taskToggle = (id) => { const a = X.d.aufgaben.find((y) => y.id === id); if (!a) return; const offen = a.Status === "offen";
   return X.run(() => X.api.patchGeprueft(X.L.aufgaben, id, { Status: a.Status }, { Status: offen ? "erledigt" : "offen", ErledigtAm: offen ? U.sp(U.today()) : null, ErledigtVon: offen ? U.meName() : null }), offen ? "Aufgabe erledigt." : "Aufgabe ist wieder offen."); };
 })();

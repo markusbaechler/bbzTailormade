@@ -15,7 +15,7 @@ X.ueb = { wer: "", mehr: false };
 // «Alle» sind alle Pendenzen und die Kundenaufgaben bei Firmen mit einem aktiven Projekt.
 const aufgaben = (nurIch, me, kz) => {
   const aktiv = new Set(state.enriched.projekte.filter((p) => !p.archiviert).map((p) => p.firmaLookupId).filter(Boolean));
-  const pend = !X.feat.aufgaben ? [] : X.d.aufgaben.filter((a) => a.Status === "offen" && (!nurIch || a.ZustaendigId === me)).map((a) => { const p = U.proj(a.ProjektId);
+  const pend = !X.feat.aufgaben ? [] : X.d.aufgaben.filter((a) => a.Status === "offen" && U.proj(a.ProjektId) && (!nurIch || a.ZustaendigId === me)).map((a) => { const p = U.proj(a.ProjektId);
     return { titel: a.Title, d: a.FaelligAm || "", ort: p ? p.title + " · " + p.firmaName : "Projekt", wer: a.ZustaendigId ? vor(a.ZustaendigId) : "", ab: "TMX.taskToggle(" + a.id + ")", auf: "TMX.pdNext='planauf';ctrl.openProjekt(" + a.ProjektId + ")" }; });
   const kunde = state.data.tasks.filter((a) => X.aufgOffen(a.status)).map((a) => { const c = U.contact(a.kontaktId); return { a, c, f: c ? state.data.firms.find((y) => y.id === c.firmaLookupId) : null }; })
     .filter((k) => nurIch ? !!kz && k.a.leadbbz === kz : !!k.c && aktiv.has(k.c.firmaLookupId))

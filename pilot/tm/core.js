@@ -15,7 +15,8 @@ const base = async (list) => "https://graph.microsoft.com/v1.0/sites/" + (await 
 const sperre = () => { if (C.nurLesen) throw new Error(window.TM_SCHUTZ.MSG); };
 const gleich = (v) => (v == null || v === false || v === "" ? "" : String(v).toLowerCase());
 const api = X.api = {
-  cols: async (list) => ((await A.req((await base(list)) + "/columns")) || {}).value || [],
+  // Lange Spaltenlisten kommen von Microsoft in mehreren Seiten. Neue Spalten stehen am Schluss.
+  cols: async (list) => { const alle = []; let u = (await base(list)) + "/columns"; while (u) { const d = (await A.req(u)) || {}; alle.push(...(d.value || [])); u = d["@odata.nextLink"] || null; } return alle; },
   items: (list) => A.getItems(list),
   item: async (list, id) => ((await A.req((await base(list)) + "/items/" + id + "?$expand=fields")) || {}).fields || {},
   // Ändern. Anders als das «patch» der App wird null mitgeschickt, damit sich ein Feld leeren lässt.
@@ -60,6 +61,13 @@ A.patchLookups = async (list, id, vals) => { const r0 = list === L.einsaetze && 
     if (neuP(FN.person_w, FN.person_r) && U.ja(r0.ZusageLeadTM)) z.ZusageLeadTM = false; if (neuP(FN.coPerson_w, FN.coPerson_r) && U.ja(r0.ZusageCoLeadTM)) z.ZusageCoLeadTM = false;
     if (Object.keys(z).length) await api.patch(list, id, z); }
   return res; };
+// Wird ein Projekt gelöscht, gehen seine Pendenzen und Planschritte mit. Die bestehende App kennt diese zwei Listen nicht.
+const projWeg0 = ctrl._deleteProjektConfirmed.bind(ctrl);
+ctrl._deleteProjektConfirmed = async function (id) { const a = X.d.aufgaben.filter((x) => x.ProjektId === Number(id)), s = X.d.schritte.filter((x) => x.ProjektId === Number(id));
+  await projWeg0(id);
+  if ((a.length || s.length) && !state.data.projekte.some((p) => Number(p.id) === Number(id))) {
+    await Promise.allSettled(a.map((x) => A.deleteItem(L.aufgaben, x.id)).concat(s.map((x) => A.deleteItem(L.plan, x.id))));
+    try { await X.load(); ctrl.render(); } catch (e) { console.error("[TMX] Laden", e); } } };
 // Im Pilot speichert auch die bestehende App nichts. Die zweite Sperre sitzt in schutz.js (fetch).
 if (C.nurLesen) ["post", "patch", "patchLookups", "deleteItem"].forEach((k) => { A[k] = async () => sperre(); });
 
@@ -219,7 +227,7 @@ X.init = async () => {
   const bn = document.getElementById("tm-bottom-nav");
   if (bn && !bn.querySelector("[data-xroute]")) bn.insertAdjacentHTML("afterbegin", '<button class="tm-bn-item" data-xroute="planen" onclick="TMX.go(\'planen\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Kalender</span></button>');
   const right = document.querySelector(".tm-header-right");
-  const pille = C.modus === "pilot" ? '<span class="tmx-pill" title="Der Pilot zeigt die echten Daten. Speichern ist gesperrt, es wird nichts geändert."><b>Pilot</b><span> · echte Daten, nur lesen</span></span>'
+  const pille = C.modus === "pilot" ? '<span class="tmx-pill" title="' + (C.nurLesen ? "Der Pilot zeigt die echten Daten. Speichern ist gesperrt, es wird nichts geändert." : "Der Pilot arbeitet mit den echten Daten. Was hier gespeichert wird, steht in SharePoint.") + '"><b>Pilot</b><span> · echte Daten, ' + (C.nurLesen ? "nur lesen" : "Speichern möglich") + "</span></span>"
     : C.modus === "demo" ? '<span class="tmx-pill" title="Nichts wird gespeichert. Nach dem Neuladen ist alles wieder im Anfangszustand."><b>Entwurf</b><span> · Beispieldaten</span></span>' : "";
   if (right && !document.getElementById("tmx-capture")) right.insertAdjacentHTML("afterbegin", pille + '<button id="tmx-capture" class="tmx-capture" onclick="TMX.menu(event)" aria-haspopup="true">+ <span>Erfassen</span></button>');
   document.addEventListener("click", (ev) => { if (!ev.target.closest("#tmx-capture")) { const m = document.getElementById("tmx-menu"); if (m) m.remove(); }
@@ -251,7 +259,7 @@ X.leadOffenOk = () => !!(X.leadOffenFlag && X.feat.leadOffen);
 const wait = async () => {
   // Vor der Anmeldung: im Pilot sagen, was diese Fassung ist
   if (C.modus === "pilot" && window.state && !state.auth.isAuth && !document.getElementById("tmx-pilotnote")) { const k = document.querySelector(".tm-loading-screen button");
-    if (k) k.insertAdjacentHTML("afterend", '<p id="tmx-pilotnote" class="tmx-pilotnote"><b>Pilot.</b> Diese Fassung zeigt die echten Daten und speichert nichts.</p>'); }
+    if (k) k.insertAdjacentHTML("afterend", '<p id="tmx-pilotnote" class="tmx-pilotnote"><b>Pilot.</b> Diese Fassung ' + (C.nurLesen ? "zeigt die echten Daten und speichert nichts." : "arbeitet mit den echten Daten. Speichern ist möglich.") + "</p>"); }
   if (!(window.state && state.auth.isAuth && state.raw && document.querySelector(".tm-nav"))) return setTimeout(wait, 80);
   try { await X.init(); } catch (e) { console.error("[TMX] Start", e); X.ladefehler = e.message || String(e); }
   X.bereit = true; document.body.classList.add("tmx-auth");

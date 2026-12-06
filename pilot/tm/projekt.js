@@ -32,7 +32,7 @@ const textB = (text) => { try { if (!stift) { stift = document.createElement("ca
 // Einträge einer Spur auf so wenige Zeilen verteilen, dass sich nichts überdeckt (von/bis in Tagen ab Beginn der Achse)
 const packen = (its) => { const ende = []; its.sort((x, y) => x.von - y.von).forEach((it) => { let z = ende.findIndex((e) => e <= it.von); if (z < 0) z = ende.length; ende[z] = it.bis; it.z = z; }); return Math.max(1, ende.length); };
 const plan = (p) => {
-  const t = U.today(), mit = X.feat.plan, ss = steps(p.id), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
+  const t = U.today(), mit = X.feat.plan, ss = steps(p.id), es = U.einsaetze().filter((x) => x.d && x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1);
   const mitD = ss.filter((s) => s.Beginn), ohneD = ss.filter((s) => !s.Beginn), fertig = (s) => !!s.AbgeschlossenAm;
   const ds = es.map((x) => x.d); mitD.forEach((s) => { [s.Beginn, s.Ende, s.AntwortZugesagtAm].forEach((d) => { if (d) ds.push(d); }); }); ds.sort();
   // Heute gehört auf die Achse, solange das Projekt läuft oder nahe ist. Bei lange abgeschlossenen Projekten würde es die Achse nur strecken.
@@ -171,7 +171,7 @@ X.kurstageSave = (pid) => { const z = (id) => { const v = document.getElementByI
 const innen = (html) => html.slice('<div class="tmx-tab">'.length, -"</div>".length);
 // Überblick: je Thema das Nächste, der Rest liegt einen Klick dahinter
 const ueberblick = (p) => {
-  const F = X.feat, t = U.today(), ko = kundenOffen(p), es = U.einsaetze().filter((x) => x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1), kommend = es.filter((x) => x.d >= t);
+  const F = X.feat, t = U.today(), ko = kundenOffen(p), es = U.einsaetze().filter((x) => x.d && x.p && x.p.id === p.id).sort((a, b) => a.d < b.d ? -1 : 1), kommend = es.filter((x) => x.d >= t);
   const offen = tasks(p.id).filter((a) => a.Status === "offen").sort((x, y) => (x.FaelligAm || "9") < (y.FaelligAm || "9") ? -1 : 1);
   const ss = steps(p.id), fertig = ss.filter((s) => s.AbgeschlossenAm).length, next = ss.filter((s) => !s.AbgeschlossenAm).sort((x, y) => (x.Beginn || "9") < (y.Beginn || "9") ? -1 : 1)[0], ns = notes(p);
   const box = (titel, cnt, body, text, js) => '<section class="tmx-dcard"><div class="tmx-dcard-h"><b>' + titel + (cnt == null ? "" : ' <span class="cnt">' + cnt + "</span>") + '</b><button class="tmx-dlink" onclick="' + js + '">' + text + ' →</button></div><div class="tmx-dcard-b">' + body + "</div></section>";

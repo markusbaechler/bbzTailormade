@@ -89,7 +89,7 @@
     if (m && method === "POST") { const it = db[m[1]] && find(m[1], m[2]); if (!it) return fehler(404, "Eintrag nicht gefunden");
       const fv = body().formValues || [], fremd = fv.find((f) => { const c = spalte(m[1], f.FieldName); return !c || c.art !== "lookup"; });
       if (fremd) return fehler(400, "Feld «" + fremd.FieldName + "» ist kein Lookup dieser Liste");
-      fv.forEach((f) => { const k = f.FieldName + "LookupId"; if (f.FieldValue === "" || f.FieldValue == null) delete it.fields[k]; else it.fields[k] = String(f.FieldValue); });
+      fv.forEach((f) => { const k = f.FieldName + "LookupId"; if (f.FieldValue === "" || f.FieldValue === "0" || f.FieldValue == null) delete it.fields[k]; else it.fields[k] = String(f.FieldValue); });
       return json({ d: { ValidateUpdateListItem: { results: fv.map((f) => ({ FieldName: f.FieldName, HasException: false })) } } }); }
     return fehler(404, "Im Entwurf nicht vorhanden");
   };

@@ -31,10 +31,11 @@ const treffer = () => { const f = X.pl, q = f.q.trim().toLowerCase();
   return zs; };
 
 const leer = '<span class="tmx-mute">—</span>';
-const zeile = (z, i, alle) => { const p = z.p, s = z.s, fn = p.firmaName || "Ohne Firma";
+const firmaVon = (p) => p.firmaLookupId && p.firmaName ? p.firmaName : "Ohne Firma";
+const zeile = (z, i, alle) => { const p = z.p, s = z.s, fn = firmaVon(p);
   // Die ganze Zeile öffnet das Projekt, auch der Firmenname. Zur Firma führt der Projektkopf.
   // Nach Firma sortiert: der Firmenname steht beim ersten Projekt einer Firma kräftig, bei den folgenden zurückhaltend
-  const wdh = X.pl.sort === "firma" && i > 0 && (alle[i - 1].p.firmaName || "Ohne Firma") === fn;
+  const wdh = X.pl.sort === "firma" && i > 0 && firmaVon(alle[i - 1].p) === fn;
   return '<tr class="click' + (wdh ? " wdh" : "") + '" tabindex="0" role="link" data-pid="' + p.id + '" onclick="ctrl.openProjekt(' + p.id + ')" onkeydown="if(event.key===\'Enter\')ctrl.openProjekt(' + p.id + ')">' +
     '<td class="firma">' + esc(fn) + "</td>" +
     '<td class="titel"><b>' + esc(p.title) + "</b> <small>#" + esc(p.projektNr || p.id) + "</small>" + (p.archiviert ? ' <span class="tmx-z gray">archiviert</span>' : "") + "</td>" +
@@ -47,7 +48,7 @@ const liste = (zs) => { const f = X.pl;
     '<span aria-hidden="true">' + (f.sort === k ? (f.ab ? "↓" : "↑") : "") + "</span></button></th>";
   return '<table class="tmx-table tmx-ptab"><thead><tr>' + th("firma", "Firma", "firma") + th("titel", "Projekt", "titel") + '<th class="anz">Einsätze durchgeführt</th>' + th("next", "Nächster Einsatz", "next") + th("offen", "Abzurechnen", "num") +
     "</tr></thead><tbody>" + zs.map(zeile).join("") + "</tbody></table>"; };
-const kopf = (zs) => { const n = zs.length, f = new Set(zs.map((z) => z.p.firmaName || "")).size; return [n, (n === 1 ? "Projekt" : "Projekte") + (n ? " bei " + f + (f === 1 ? " Firma" : " Firmen") : "")]; };
+const kopf = (zs) => { const n = zs.length, f = new Set(zs.filter((z) => z.p.firmaLookupId).map((z) => z.p.firmaLookupId)).size; return [n, (n === 1 ? "Projekt" : "Projekte") + (n && f ? " bei " + f + (f === 1 ? " Firma" : " Firmen") : "")]; };
 
 X.views.projekte = () => { const f = X.pl, js = [...new Set(state.enriched.projekte.filter(imStatus).flatMap(jahre))].sort().reverse();
   if (f.jahr && !js.includes(f.jahr)) f.jahr = "";

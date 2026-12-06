@@ -11,7 +11,8 @@ X.zeitraum = (mode) => { const t = new Date(), y = t.getFullYear(); mode = mode 
 X.awRows = (z) => { const inR = (d) => { const s = h.toDateInput(d); return s >= z.von && s <= z.bis; }, t = U.today();
   return state.enriched.projekte.filter((p) => !p.archiviert).sort((a, b) => (a.firmaName + a.title).localeCompare(b.firmaName + b.title)).map((p) => {
     const alle = (p.einsaetze || []).filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)), es = alle.filter((e) => inR(e.datum)), ks = (p.konzeintraege || []).filter((k) => inR(k.datum));
-    const std = ks.reduce((s, k) => s + (k.aufwandStunden || 0), 0), done = es.filter((e) => h.toDateInput(e.datum) < t).length;
+    // Der Rahmen gilt für das ganze Projekt, darum zählt für den Balken der Aufwand über alle Jahre
+    const std = (p.konzeintraege || []).reduce((s, k) => s + (k.aufwandStunden || 0), 0), done = es.filter((e) => h.toDateInput(e.datum) < t).length;
     // Beträge wie in der Abrechnung: Ein Einsatz «abgesagt mit Kostenfolge» wird verrechnet und zählt mit, als Einsatz gezählt wird er nicht
     const geld = (p.einsaetze || []).filter((e) => e.einsatzStatus !== "abgesagt" && inR(e.datum));
     const posten = geld.filter((e) => e.abrechnung !== "keine Verrechnung").map((e) => [e.totalBetrag || 0, e.abrechnung === "abgerechnet", h.toDateInput(e.datum) < t])

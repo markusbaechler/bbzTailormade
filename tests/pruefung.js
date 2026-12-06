@@ -780,6 +780,44 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await p.close();
   }
 
+  // ═══ H. Go-Live-Probe ═════════════════════════════════════════════════
+  // In einer Kopie des Repositorys: Go-Live einspielen, die produktive Fassung im Browser prüfen, Go-Live zurücknehmen.
+  console.log("H. Go-Live-Probe (in einer Kopie)");
+  {
+    const os = require("os"), { execFileSync } = require("child_process");
+    const kopie = fs.mkdtempSync(path.join(os.tmpdir(), "tm-golive-"));
+    fs.cpSync(ROOT, kopie, { recursive: true, filter: (f) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(f) });
+    const lies = (dir, f) => fs.readFileSync(path.join(dir, f)), bau = (...a) => execFileSync("python3", [path.join(kopie, "tools", "build_pilot.py"), ...a], { encoding: "utf8" });
+    const baum = (dir) => { const o = []; const geh = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const f = path.join(d, e.name); if (e.isDirectory()) geh(f); else o.push(path.relative(dir, f) + ":" + require("crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex")); }); geh(dir); return o.sort(); };
+    const vorher = baum(kopie);
+    bau("--golive");
+    ok("H1 die bestehende App liegt unverändert in basis/", ["index.html", "app.js", "app.css"].every((f) => lies(path.join(kopie, "basis"), f).equals(lies(ROOT, f))));
+    ok("H2 die produktive Fassung im Hauptordner erlaubt das Speichern und nutzt die bisherige Adresse", /nurLesen: false/.test(String(lies(kopie, "tm/config.js"))) && /redirectUri: "https:\/\/markusbaechler\.github\.io\/bbzTailormade\/"/.test(String(lies(kopie, "tm/config.js"))));
+    ok("H3 Service Worker, Symbole und Titel bleiben die der bestehenden App", /register\('\/bbzTailormade\/service-worker\.js'\)/.test(String(lies(kopie, "index.html"))) && /<title>TM-App · bbz st\.gallen<\/title>/.test(String(lies(kopie, "index.html"))));
+    ok("H4 der Pilot bleibt schreibgeschützt", /nurLesen: true/.test(String(lies(kopie, "pilot/tm/config.js"))));
+    const nachGolive = baum(kopie); bau();
+    gleich("H5 ein erneuter Bau nach dem Go-Live ändert nichts", baum(kopie).filter((x, i) => x !== nachGolive[i]), []);
+    let abbruch = ""; try { bau("--golive"); } catch (e) { abbruch = String(e.stdout || "") + String(e.stderr || ""); }
+    ok("H6 ein zweiter Go-Live wird abgewiesen", /besteht schon/.test(abbruch));
+    // Die produktive Fassung im Browser, Microsoft durch den Ersatz vertreten
+    const sLive = await server(kopie), pl = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    pl.fehler = []; pl.on("pageerror", (e) => pl.fehler.push(e.message)); pl.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fetching the script/.test(m.text())) pl.fehler.push(m.text()); });
+    await pl.route(/unpkg\.com|cdn\.sheetjs\.com|cdnjs\.cloudflare\.com/, (r) => r.abort());
+    await pl.addInitScript({ content: String(lies(ROOT, "tests/ersatz/daten.js")) + ";" + String(lies(ROOT, "tests/ersatz/sharepoint.js")) });
+    await pl.goto("http://127.0.0.1:" + sLive.address().port + "/index.html");
+    await pl.waitForFunction(() => window.TMX && TMX.bereit, null, { timeout: 15000 }); await pl.waitForTimeout(200);
+    gleich("H7 produktive Fassung startet: Übersicht, alle Teile an, keine Schreibsperre, kein Pilot-Hinweis",
+      await pl.evaluate(() => [state.filters.route, TMX.stand.filter((s) => !s.an).length, TM_SCHUTZ.aktiv, TM_CONFIG.modus, !!document.querySelector(".tmx-pill")]), ["uebersicht", 0, false, "produktiv", false]);
+    const nA = await anzahl(pl, "CRMTasks"); await pl.evaluate(() => TMX.aufgOpen({ kontaktId: 201 })); await pl.fill("#tmx-au-titel", "Go-Live-Probe"); await speichern(pl);
+    gleich("H8 Speichern funktioniert in der produktiven Fassung", [await anzahl(pl, "CRMTasks"), (await letzter(pl, "CRMTasks")).Title], [nA + 1, "Go-Live-Probe"]);
+    for (const r of ["firmen", "projekte", "planen", "abrechnen", "einsaetze", "konzeption", "auswertung"]) { await pl.evaluate((x) => ctrl.navigate(x), r); await pl.waitForTimeout(120); }
+    gleich("H9 alle Bereiche öffnen ohne Fehler", pl.fehler, []);
+    await pl.close(); sLive.close();
+    bau("--zurueck");
+    gleich("H10 «--zurueck» stellt jeden einzelnen Stand wieder her", baum(kopie).filter((x) => !vorher.includes(x)).concat(vorher.filter((x) => !baum(kopie).includes(x))), []);
+    fs.rmSync(kopie, { recursive: true, force: true });
+  }
+
   await browser.close(); sDemo.close(); sRoot.close();
   console.log("\n" + gut + " Prüfungen bestanden, " + schlecht.length + " nicht bestanden.");
   if (schlecht.length) { schlecht.forEach((s) => console.log("  ✗ " + s)); process.exit(1); }

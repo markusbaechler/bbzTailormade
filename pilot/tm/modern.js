@@ -62,7 +62,7 @@ X.menu = () => menue("tmx-menu", "tmx-capture",
 
 // Benutzermenü
 X.ich = () => menue("tmx-ich", "tmx-me",
-  '<div class="tmx-menu-h">' + esc(U.meName() || "Angemeldet") + (C.modus === "pilot" ? "<small>Pilot: echte Daten, Speichern gesperrt</small>" : C.modus === "demo" ? "<small>Entwurf mit Beispieldaten</small>" : "") + "</div>" +
+  '<div class="tmx-menu-h">' + esc(U.meName() || "Angemeldet") + (C.modus === "pilot" ? "<small>Pilot: echte Daten, " + (C.nurLesen ? "Speichern gesperrt" : "Speichern möglich") + "</small>" : C.modus === "demo" ? "<small>Entwurf mit Beispieldaten</small>" : "") + "</div>" +
   item("TMX.standOpen()", "stand", "Stand der neuen Felder", "Was in SharePoint schon vorhanden ist.") +
   item("ctrl.refresh()", "laden", "Daten neu laden", "") +
   (C.modus === "demo" ? "" : item("ctrl.logout()", "abmelden", "Abmelden", "")), true);
