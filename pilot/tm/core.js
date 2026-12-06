@@ -8,6 +8,14 @@ const X = window.TMX = { cfg: C, cal: { mode: "monat", anchor: null, person: 0, 
 const L = X.L = Object.assign({ aufgaben: "ProjektaufgabenTM", plan: "PlanElementeTM" }, CFG.lists);
 const esc = (s) => h.esc(s == null ? "" : String(s));
 
+// Das Protokoll der bestehenden App schreibt bei jeder Änderung den ganzen Inhalt in die Konsole des Browsers, auch Notizen und Adressen.
+// Hier stehen nur noch der Vorgang und die Namen der Felder: Ein weitergegebenes Protokoll enthält so keine Kundendaten.
+if (window.debug) window.debug.log = function (label, data) { let kurz = data;
+  if (data && typeof data === "object") { const inhalt = data.body && typeof data.body === "object" ? data.body.fields || data.body : data; kurz = {};
+    ["method", "url"].forEach((k) => { if (k in data) kurz[k] = data[k]; }); kurz.felder = Object.keys(inhalt).filter((k) => !["method", "url", "body"].includes(k)).join(", "); }
+  else if (typeof data === "string" && data.length > 40) kurz = data.slice(0, 20) + "…";
+  console.log("[TM] " + label, kurz); this.lastApiCall = { label, data: kurz, ts: new Date().toISOString() }; };
+
 // ── Datenzugriff ───────────────────────────────────────────────────────
 // Lesen und Schreiben laufen über die Anmeldung der bestehenden App (tmApi.req).
 class Konflikt extends Error {}
@@ -57,8 +65,11 @@ const api = X.api = {
 };
 // Wechselt die Person eines Einsatzes, gilt ihre Zusage nicht für die neue Person. Das Formular der bestehenden App kennt die Zusage nicht.
 const lookups0 = A.patchLookups.bind(A);
+// Dieselbe Stelle erkennt eine Ablehnung durch SharePoint: Die Schnittstelle antwortet dann trotzdem mit «in Ordnung».
+// Ohne diese Prüfung meldeten die bestehenden Formulare «gespeichert», obwohl Firma, Projekt oder Referent fehlen.
 A.patchLookups = async (list, id, vals) => { const r0 = list === L.einsaetze && X.feat.zusagen ? (state.data.einsaetze || []).find((x) => Number(x.id) === Number(id)) : null, res = await lookups0(list, id, vals);
-  if (r0 && !abgelehnt(res)) { const z = {}, neuP = (w, r) => w in vals && vals[w] != null && String(Number(vals[w]) || "") !== String(Number(r0[r]) || "");
+  const nein = abgelehnt(res); if (nein) throw new Error("SharePoint hat die Änderung nicht gespeichert (" + (nein.FieldName || "Feld") + (nein.ErrorMessage ? ": " + nein.ErrorMessage : "") + ").");
+  if (r0) { const z = {}, neuP = (w, r) => w in vals && vals[w] != null && String(Number(vals[w]) || "") !== String(Number(r0[r]) || "");
     if (neuP(FN.person_w, FN.person_r) && U.ja(r0.ZusageLeadTM)) z.ZusageLeadTM = false; if (neuP(FN.coPerson_w, FN.coPerson_r) && U.ja(r0.ZusageCoLeadTM)) z.ZusageCoLeadTM = false;
     if (Object.keys(z).length) await api.patch(list, id, z); }
   return res; };
@@ -67,8 +78,14 @@ const projWeg0 = ctrl._deleteProjektConfirmed.bind(ctrl);
 ctrl._deleteProjektConfirmed = async function (id) { const a = X.d.aufgaben.filter((x) => x.ProjektId === Number(id)), s = X.d.schritte.filter((x) => x.ProjektId === Number(id));
   await projWeg0(id);
   if ((a.length || s.length) && !state.data.projekte.some((p) => Number(p.id) === Number(id))) {
-    await Promise.allSettled(a.map((x) => A.deleteItem(L.aufgaben, x.id)).concat(s.map((x) => A.deleteItem(L.plan, x.id))));
-    try { await X.load(); ctrl.render(); } catch (e) { console.error("[TMX] Laden", e); } } };
+    const res = await Promise.allSettled(a.map((x) => A.deleteItem(L.aufgaben, x.id)).concat(s.map((x) => A.deleteItem(L.plan, x.id)))), rest = res.filter((r) => r.status === "rejected").length;
+    try { await X.load(); ctrl.render(); } catch (e) { console.error("[TMX] Laden", e); }
+    if (rest) X.msg("Das Projekt ist gelöscht. " + rest + " Pendenzen oder Planschritte liessen sich nicht löschen und stehen noch in SharePoint.", "error"); }
+  // Notizen aus dem CRM bleiben erhalten, verlieren aber die Marke des gelöschten Projekts
+  if (X.feat.notizProjekte && !state.data.projekte.some((p) => Number(p.id) === Number(id))) {
+    const ns = ((state.raw && state.raw.history) || []).filter((r) => U.ids(r.TMProjektIds).includes(Number(id)));
+    if (ns.length) { await Promise.allSettled(ns.map((r) => api.patch(L.history, r.id, { TMProjektIds: U.idText(U.ids(r.TMProjektIds).filter((i) => i !== Number(id))) || null })));
+      try { await ctrl.refresh(); } catch (e) { console.error("[TMX] Laden", e); } } } };
 // Im Pilot speichert auch die bestehende App nichts. Die zweite Sperre sitzt in schutz.js (fetch).
 if (C.nurLesen) ["post", "patch", "patchLookups", "deleteItem"].forEach((k) => { A[k] = async () => sperre(); });
 
@@ -134,10 +151,10 @@ const TEILE = [
   ["plan", "Projektplan", "plan", ["ProjektId", "Art", "Spur", "Beginn", "Ende", "VerantwortlichId", "AbgeschlossenAm", "WartetAufText", "AntwortZugesagtAm", "VorlageSchluessel"]]
 ];
 X.detect = async () => {
-  const cols = {};
-  await Promise.all(["einsaetze", "history", "projekte", "firms", "contacts", "tasks", "aufgaben", "plan"].map(async (k) => { try { cols[k] = await api.cols(L[k]); } catch (e) { cols[k] = null; } }));
+  const cols = {}, grund = {};
+  await Promise.all(["einsaetze", "history", "projekte", "firms", "contacts", "tasks", "aufgaben", "plan"].map(async (k) => { try { cols[k] = await api.cols(L[k]); } catch (e) { cols[k] = null; grund[k] = e.message || String(e); } }));
   X.stand = TEILE.map(([key, titel, k, felder]) => {
-    const c = cols[k], fehlt = !c ? ["Liste " + L[k]] : felder.filter((f) => !c.some((x) => x.name === f)).map((f) => L[k] + "." + f);
+    const c = cols[k], fehlt = !c ? ["Liste " + L[k] + (grund[k] ? " (nicht lesbar: " + String(grund[k]).slice(0, 120) + ")" : "")] : felder.filter((f) => !c.some((x) => x.name === f)).map((f) => L[k] + "." + f);
     X.feat[key] = !fehlt.length; return { key, titel, an: !fehlt.length, fehlt };
   });
   const lead = (cols.einsaetze || []).find((c) => c.name === FN.person_w);
@@ -186,10 +203,14 @@ const refresh0 = ctrl.refresh.bind(ctrl);
 ctrl.refresh = async function () {
   const r = ctrl.render; ctrl.render = () => {};
   try { await refresh0(); } finally { ctrl.render = r; }
-  if (X.bereit) { try { await X.load(); } catch (e) { console.error("[TMX] Laden", e); X.msg("Die Zusatzdaten konnten nicht geladen werden: " + e.message, "error"); } }
+  if (X.bereit) { try { await X.load(); } catch (e) { console.error("[TMX] Laden", e); X.zusatzAus = e.message || "Zusatzdaten"; X.msg("Die Zusatzdaten konnten nicht geladen werden: " + e.message, "error"); } }
   ctrl.render();
 };
-X.reload = async (text) => { await ctrl.refresh(); if (text) X.msg(text); };
+// Scheitert das Neuladen nach dem Speichern, zeigt die Seite den alten Stand. Dann steht das da, und keine Erfolgsmeldung.
+const laden0 = A.loadAll.bind(A);
+A.loadAll = async function () { const vor = window.debug && window.debug.lastError; await laden0(); const le = window.debug && window.debug.lastError; X.ladeAus = le && le !== vor ? (le.message || (le.error && le.error.message) || "Fehler beim Laden") : null; };
+X.reload = async (text) => { X.zusatzAus = null; await ctrl.refresh(); const aus = X.ladeAus || X.zusatzAus;
+  if (aus) X.msg("Die Ansicht konnte nicht neu geladen werden (" + aus + "). Sie zeigt den alten Stand. Bitte die Seite neu laden.", "error"); else if (text) X.msg(text); };
 // Speichern mit ehrlicher Rückmeldung: Erfolg erst, wenn SharePoint bestätigt hat
 X.run = async (fn, text) => {
   if (X.laeuft) return false; X.laeuft = true;
@@ -255,6 +276,8 @@ ctrl.openEinsatzForm = function (...a) {
   // Angeboten bei einem neuen Einsatz und bei einem, der noch keinen Lead hat. Ein bestehender Lead wird im Kalender entfernt.
   const alt = a[0] ? state.enriched.einsaetze.find((e) => e.id === Number(a[0])) : null, frei = !alt || !alt.personLookupId;
   if (X.feat.leadOffen && frei && pr && !document.getElementById("tmx-lead-open")) pr.insertAdjacentHTML("beforeend", '<button type="button" id="tmx-lead-open" class="tmx-btn red" style="align-self:center" onclick="TMX.leadOpen()">Lead noch offen</button>');
+  // Ein Einsatz, der schon ohne Lead gespeichert ist, lässt sich ändern, ohne «Lead noch offen» nochmals zu wählen
+  if (X.feat.leadOffen && alt && !alt.personLookupId) X.leadOffenFlag = true;
   return r;
 };
 X.leadOpen = () => {

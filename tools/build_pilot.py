@@ -26,7 +26,7 @@ TM = PILOT / "tm"
 ERSATZ = ROOT / "tests" / "ersatz"
 
 # Reihenfolge der Erweiterungen. core.js zuerst, modern.js zuletzt.
-TEILE = ["core.js", "planen.js", "projekt.js", "crm.js", "auswerten.js", "uebersicht.js", "listen.js", "projekte.js", "abrechnen.js", "ausgabe.js", "ordnung.js", "probe.js", "modern.js"]
+TEILE = ["core.js", "planen.js", "projekt.js", "crm.js", "auswerten.js", "uebersicht.js", "listen.js", "projekte.js", "abrechnen.js", "ausgabe.js", "sicher.js", "ordnung.js", "probe.js", "modern.js"]
 STILE = ["tm-ext.css", "tm-mod.css"]
 
 # Einstellung der produktiven Fassung: Speichern ist möglich, die Adresse ist die bisherige.

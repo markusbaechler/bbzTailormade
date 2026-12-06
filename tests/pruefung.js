@@ -1156,6 +1156,137 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await p.close();
   }
 
+  // ═══ S. Absicherung der Abrechnung und der bestehenden Formulare ══════
+  // Nachtests zu den Befunden der externen Prüfung vom 6. Dezember 2026 (Nummern in Klammern)
+  console.log("S. Absicherung: Abrechnung und bestehende Formulare");
+  {
+    p = await oeffne("");
+    await p.evaluate(() => { window.confirm = () => true; window.__pdf = []; ctrl.generateAbrechnungPDF = async (...a) => { window.__pdf.push(a); }; });
+    const setze = (form, werte) => p.evaluate(([f, w]) => { const el = document.getElementById(f); Object.keys(w).forEach((k) => { const i = el.querySelector('[name="' + k + '"]'); i.value = w[k]; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); }); }, [form, werte]);
+    const frei = async () => { await p.waitForFunction(() => !document.body.classList.contains("tmx-busy"), null, { timeout: 10000 }); await ruhe(p); await p.waitForTimeout(250); };
+    const ab = async (form) => { await p.evaluate((f) => document.getElementById(f).requestSubmit(), form); await p.waitForTimeout(700); await frei(); };
+    const offen = () => p.evaluate(() => !!document.querySelector("#tm-modal-bd form"));
+    const hinweis = () => p.evaluate(() => (document.getElementById("tmx-sicher-err") || document.getElementById("ef-inline-err") || {}).textContent || "");
+    const zu = () => p.evaluate(() => ctrl.closeModal());
+    const gestern = await p.evaluate(() => TMX.u.add(TMX.u.today(), -1));
+    const neuP = async (titel, mehr) => { await p.evaluate(() => ctrl.openProjektForm(null)); await setze("projekt-form", Object.assign({ title: titel, firmaLookupId: "7", ansprechpartnerLookupId: "201", ansatzEinsatz: "2400", ansatzHalbtag: "1400", ansatzStunde: "200", ansatzKonzeption: "1800", kmZumKunden: "95", ansatzKmSpesen: "0.7" }, mehr || {})); await ab("projekt-form"); return Number((await letzter(p, "ProjekteTM")).id); };
+    const neuE = async (pid, kat, werte) => { await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pid); await p.click('#einsatz-form button:text-is("' + kat + '")'); await setze("einsatz-form", Object.assign({ datum: gestern, titel: "Sicher", personLookupId: "102" }, werte || {})); await ab("einsatz-form"); return Number((await letzter(p, "EinsaetzeTM")).id); };
+    const pid = await neuP("Sicherungsprojekt");
+    const e1 = await neuE(pid, "Einsatz (Tag)", { titel: "Sicher 1" }), e2 = await neuE(pid, "Einsatz (Tag)", { titel: "Sicher 2" });
+    if (!pid || !e1 || e1 === e2) throw new Error("Vorbereitung Block S gescheitert: " + (await meldung(p)));
+    const abrechnen = async () => { await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150); await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei(); };
+    const eF = (id) => feld(p, "EinsaetzeTM", id);
+
+    // (02) Eine Position lässt sich nicht verknüpfen
+    let nA = await anzahl(p, "AbrechnungenTM");
+    await p.evaluate((id) => { const f0 = tmApi.patchLookups; tmApi.patchLookups = async (l, i, v) => { if (l === "EinsaetzeTM" && Number(i) === id) { tmApi.patchLookups = f0; throw new Error("HTTP 503"); } return f0(l, i, v); }; }, e1);
+    await abrechnen();
+    gleich("S1 (02) Abrechnen scheitert an einer Position: kein Beleg, kein PDF, beide Einsätze wie vorher, klare Meldung",
+      [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => window.__pdf.length), (await eF(e1)).Abrechnung !== "abgerechnet", (await eF(e2)).Abrechnung !== "abgerechnet", !(await eF(e1)).AbrechnungLookupID0LookupId, !(await eF(e2)).AbrechnungLookupID0LookupId, /nicht erstellt.*nichts verändert/.test(await meldung(p))], [nA, 0, true, true, true, true, true]);
+    // (06) SharePoint lehnt die Verknüpfung ab und antwortet trotzdem mit «in Ordnung»
+    await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await abrechnen(); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S2 (06) abgelehnte Verknüpfung beim Abrechnen: kein Beleg, kein PDF", [await anzahl(p, "AbrechnungenTM"), await p.evaluate(() => window.__pdf.length), (await eF(e1)).Abrechnung !== "abgerechnet"], [nA, 0, true]);
+    // (03) Doppelklick
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.evaluate(() => { const b = document.querySelector(".ae-btn-s"); b.click(); b.click(); }); await p.waitForTimeout(400); await frei();
+    const aid = Number((await letzter(p, "AbrechnungenTM")).id);
+    gleich("S3 (02, 03) Wiederholung mit Doppelklick: genau ein Beleg, beide Einsätze zeigen auf ihn, ein PDF mit beiden",
+      [await anzahl(p, "AbrechnungenTM"), (await eF(e1)).AbrechnungLookupID0LookupId, (await eF(e2)).AbrechnungLookupID0LookupId, await p.evaluate(() => [window.__pdf.length, window.__pdf[0][1].length]), await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aid)], [nA + 1, String(aid), String(aid), [1, 2], 4800]);
+    // (03) zwei Sitzungen: Die Position wurde inzwischen von jemand anderem abgerechnet
+    const e3 = await neuE(pid, "Einsatz (Tag)", { titel: "Sicher 3" });
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "abgerechnet"; }, e3);
+    await p.click(".ae-btn-s"); await p.waitForTimeout(300); await frei();
+    gleich("S4 (03) inzwischen von jemand anderem abgerechnet: kein zweiter Beleg, Hinweis", [await anzahl(p, "AbrechnungenTM"), /inzwischen abgerechnet/.test(await meldung(p))], [nA + 1, true]);
+    await p.evaluate((id) => { TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === id).fields.Abrechnung = "offen"; return ctrl.refresh(); }, e3);
+
+    // (04) Abgerechnete Position ist geschützt
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e1); await setze("einsatz-form", { betragFinal: "999" }); await ab("einsatz-form");
+    gleich("S5 (04) abgerechneter Einsatz lässt sich nicht ändern", [/steht auf einer Abrechnung/.test(await hinweis()), (await eF(e1)).BetragFinal === undefined, await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aid)], [true, true, 4800]);
+    await zu(); const nE = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.deleteEinsatz(i), e1); await p.waitForTimeout(300); await frei();
+    gleich("S6 (04) abgerechneter Einsatz lässt sich nicht löschen, der Beleg bleibt bei CHF 4’800", [await anzahl(p, "EinsaetzeTM"), /steht auf einer Abrechnung/.test(await meldung(p)), await p.evaluate((i) => state.enriched.abrechnungen.find((a) => a.id === i).totalBetrag, aid)], [nE, true, 4800]);
+
+    // (05) Abrechnung löschen, das Zurücksetzen einer Position scheitert
+    await p.evaluate((id) => { const f0 = tmApi.patch; tmApi.patch = async (l, i, f) => { if (l === "EinsaetzeTM" && Number(i) === id) { tmApi.patch = f0; throw new Error("HTTP 503"); } return f0(l, i, f); }; }, e1);
+    await p.evaluate((i) => ctrl.deleteAbrechnung(i), aid); await p.waitForTimeout(300); await frei();
+    gleich("S7 (05) Löschen scheitert an einer Position: der Beleg bleibt, Meldung nennt den Grund", [await anzahl(p, "AbrechnungenTM"), /nicht gelöscht/.test(await meldung(p)), (await eF(e1)).AbrechnungLookupID0LookupId], [nA + 1, true, String(aid)]);
+    await p.evaluate((i) => ctrl.deleteAbrechnung(i), aid); await p.waitForTimeout(300); await frei();
+    gleich("S8 (05) Wiederholung: Beleg weg, beide Einsätze offen und ohne Verweis", [await anzahl(p, "AbrechnungenTM"), (await eF(e1)).Abrechnung, (await eF(e2)).Abrechnung, !(await eF(e1)).AbrechnungLookupID0LookupId, !(await eF(e2)).AbrechnungLookupID0LookupId], [nA, "offen", "offen", true, true]);
+
+    // (19) Datum der Abrechnung übersteht den Reiterwechsel
+    await p.evaluate((i) => TMX.abrStart(i), pid); await p.waitForTimeout(150);
+    await p.fill("#ae-datum", "2025-03-05"); await p.evaluate((i) => ctrl.aeSetTab("konzeption", i), pid); await p.waitForTimeout(100); await p.evaluate((i) => ctrl.aeSetTab("einsaetze", i), pid); await p.waitForTimeout(100);
+    gleich("S9 (19) das gewählte Datum der Abrechnung bleibt beim Wechsel des Reiters", await p.inputValue("#ae-datum"), "2025-03-05");
+
+    // (06, 16) Neues Projekt, SharePoint lehnt Firma und Ansprechperson ab
+    const nP = await anzahl(p, "ProjekteTM");
+    await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await neuP("Abgelehnt"); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S10 (06, 16) abgelehnte Firma beim neuen Projekt: Formular bleibt offen, Fehler sichtbar, kein halbes Projekt bleibt zurück", [await offen(), /Nicht gespeichert.*nichts angelegt/.test(await hinweis()), await anzahl(p, "ProjekteTM")], [true, true, nP]);
+    await ab("projekt-form");
+    gleich("S11 (16) zweiter Versuch: genau ein Projekt, mit Firma und Ansprechperson", [await anzahl(p, "ProjekteTM"), (await letzter(p, "ProjekteTM")).FirmaLookupIdLookupId, (await letzter(p, "ProjekteTM")).Title], [nP + 1, "7", "Abgelehnt"]);
+    // (06) Referent im bestehenden Einsatz wechseln, SharePoint lehnt ab
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { personLookupId: "103" }); await p.evaluate(() => { TM_DEMO.lehneAb = true; }); await ab("einsatz-form"); await p.evaluate(() => { TM_DEMO.lehneAb = false; });
+    gleich("S12 (06) abgelehnter Referent: keine Erfolgsmeldung, Formular bleibt offen, die Person ist die alte", [await offen(), /gespeichert\.$/.test(await meldung(p)), (await eF(e3)).PersonLookupId0LookupId], [true, false, "102"]);
+    await zu();
+
+    // (08) Mengen
+    const nE2 = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pid); await p.click('#einsatz-form button:text-is("Stunde")'); await setze("einsatz-form", { datum: gestern, titel: "Minus", personLookupId: "102", dauerStunden: "-2" }); await p.click(".ef-btn-s"); await p.waitForTimeout(600); await frei(); // der Knopf «Speichern» umgeht die Prüfung des Browsers
+    gleich("S13 (08) negative Stunden werden abgewiesen, nichts wird angelegt", [/grösser als 0/.test(await hinweis()), await anzahl(p, "EinsaetzeTM")], [true, nE2]);
+    await zu();
+
+    // (09) Co-Referent entfernen
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.CoPersonLookupIdLookupId = "104"; f.CoBetragBerechnet = 1200; f.ZusageCoLeadTM = true; return ctrl.refresh(); }, e3);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { coPersonLookupId: "" }); await ab("einsatz-form");
+    let f3 = await eF(e3);
+    gleich("S14 (09) Co-Referent entfernt: Person, Co-Betrag und Co-Zusage sind weg, der Lead bleibt", [!f3.CoPersonLookupIdLookupId, f3.CoBetragBerechnet == null, !f3.ZusageCoLeadTM, f3.PersonLookupId0LookupId, await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, e3)], [true, true, true, "102", 2400]);
+
+    // (10) Betrag von Hand zurücksetzen, 0 bleibt unterscheidbar
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { betragFinal: "375" }); await ab("einsatz-form");
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { betragFinal: "" }); await ab("einsatz-form");
+    gleich("S15 (10) Betrag von Hand geleert: es gilt wieder der berechnete Betrag", [(await eF(e3)).BetragFinal == null, await p.evaluate((i) => state.enriched.einsaetze.find((e) => e.id === i).totalBetrag, e3)], [true, 2400]);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { betragFinal: "0" }); await ab("einsatz-form");
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); const zeigt0 = await p.inputValue('#einsatz-form [name="betragFinal"]'); await setze("einsatz-form", { ort: "Gossau" }); await ab("einsatz-form");
+    gleich("S16 (10) ein bewusst gesetzter Betrag 0 steht im Feld und übersteht ein späteres Bearbeiten", [zeigt0, (await eF(e3)).BetragFinal, (await eF(e3)).Ort], ["0", 0, "Gossau"]);
+    // (27) Text leeren
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { ort: "", betragFinal: "" }); await ab("einsatz-form");
+    gleich("S17 (27) Ort im Einsatz geleert und gespeichert: das Feld ist leer", (await eF(e3)).Ort == null, true);
+    await p.evaluate((i) => ctrl.openProjektForm(i), pid); let n0s = await logLen(p); await ab("projekt-form");
+    gleich("S18 (27) Projekt unverändert gespeichert: nichts wird geleert", [(await logAb(p, n0s)).filter((x) => x.body && Object.values(x.body).some((v) => v === null)).length, (await feld(p, "ProjekteTM", pid)).AnsatzStunde, (await feld(p, "ProjekteTM", pid)).KmZumKunden], [0, 200, 95]);
+    await p.evaluate((i) => ctrl.openProjektForm(i), pid); await setze("projekt-form", { ansatzStunde: "", kmZumKunden: "0" }); await ab("projekt-form");
+    gleich("S19 (27) Ansatz im Projekt geleert, Kilometer auf 0: «leer» und «0» bleiben verschieden, der Rest bleibt", [(await feld(p, "ProjekteTM", pid)).AnsatzStunde == null, (await feld(p, "ProjekteTM", pid)).KmZumKunden, (await feld(p, "ProjekteTM", pid)).AnsatzEinsatz], [true, 0, 2400]);
+
+    // Zusatzfund: mehrtägiger Einsatz behält Dauer und Betrag beim Bearbeiten
+    await p.evaluate((i) => { const f = TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields; f.DauerTage = 3; f.BetragBerechnet = 7200; return ctrl.refresh(); }, e3);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { ort: "Rapperswil" }); await ab("einsatz-form");
+    gleich("S20 mehrtägiger Einsatz: nur der Ort geändert, Dauer und Betrag bleiben", [(await eF(e3)).Ort, (await eF(e3)).DauerTage, (await eF(e3)).BetragBerechnet], ["Rapperswil", 3, 7200]);
+
+    // (23) Einsatz ohne Lead ändern
+    await p.evaluate((i) => { delete TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === i).fields.PersonLookupId0LookupId; return ctrl.refresh(); }, e3);
+    await p.evaluate((i) => ctrl.openEinsatzForm(i), e3); await setze("einsatz-form", { ort: "Uzwil" }); await ab("einsatz-form");
+    gleich("S21 (23) Einsatz ohne Lead: Ort ändern geht, ohne «Lead noch offen» nochmals zu wählen", [(await eF(e3)).Ort, await offen()], ["Uzwil", false]);
+    const nE3 = await anzahl(p, "EinsaetzeTM");
+    await p.evaluate((i) => ctrl.openEinsatzForm(null, i), pid); await p.click('#einsatz-form button:text-is("Einsatz (Tag)")'); await setze("einsatz-form", { datum: gestern, titel: "Ohne Person", personLookupId: "" }); await ab("einsatz-form");
+    gleich("S22 (23) ein neuer Einsatz ohne Person wird weiterhin abgewiesen", [await anzahl(p, "EinsaetzeTM"), await offen()], [nE3, true]);
+    await zu();
+
+    // (14) Projekt löschen: die Marke in den Notizen geht mit
+    const nid = await p.evaluate((i) => { const h0 = TM_DEMO.db.CRMHistory[0]; h0.fields.TMProjektIds = ";41;" + i + ";"; return ctrl.refresh().then(() => Number(h0.id)); }, pid);
+    await p.evaluate((i) => ctrl._deleteProjektConfirmed(i), pid); await p.waitForTimeout(600); await frei();
+    gleich("S23 (14) Projekt gelöscht: die Notiz bleibt, seine Marke ist weg, die andere bleibt", [await p.evaluate((i) => !TM_DEMO.db.ProjekteTM.some((x) => Number(x.id) === i), pid), (await feld(p, "CRMHistory", nid)).TMProjektIds], [true, ";41;"]);
+
+    // (29) Neuladen scheitert nach dem Speichern
+    const erg = await p.evaluate(async () => { const g0 = tmApi.getItems; tmApi.getItems = async () => { throw new Error("HTTP 503"); }; await TMX.run(async () => {}, "Gespeichert."); tmApi.getItems = g0; const m = document.getElementById("global-message").textContent; await ctrl.refresh(); return m; });
+    ok("S24 (29) scheitert das Neuladen nach dem Speichern, steht das da statt einer Erfolgsmeldung", /nicht neu geladen/.test(erg) && !/^Gespeichert/.test(erg), erg);
+    // (35) Konsole ohne Inhalte
+    const zeilen = []; p.on("console", (m) => zeilen.push(m.text()));
+    await p.evaluate(() => TMX.api.patch("CRMHistory", Number(TM_DEMO.db.CRMHistory[0].id), { Notizen: "GEHEIM Gesprächsnotiz 4711" })); await p.waitForTimeout(100);
+    gleich("S25 (35) die Konsole des Browsers enthält den Text der Notiz nicht", [zeilen.some((z) => /4711/.test(z)), zeilen.some((z) => /\[TM\]/.test(z))], [false, true]);
+    gleich("S-Ende keine Fehler in der Konsole", p.fehler.filter((f) => !/503|TM ERROR|Failed to load/.test(f)), []);
+    await p.close();
+  }
+
   // ═══ M. Bestehende Funktionen in der neuen Fassung ════════════════════
   // Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Excel- und Kalender-Export: Programmteile der bestehenden App, hier im Pilot geprüft.
   console.log("M. Bestehende Funktionen in der neuen Fassung");
