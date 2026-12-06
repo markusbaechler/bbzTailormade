@@ -1,7 +1,7 @@
 # bbz Tailormade · Bauplan 0.5
 
 **Stand 6. Dezember 2026, ergänzt nach der Durchsicht vor dem Go-Live | ersetzt Bauplan 0.4**
-**Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT).**
+**Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT) und `docs/Go-Live.md` (Ablauf des Go-Live).**
 
 ## Begriffe
 
@@ -133,15 +133,27 @@ Zwei unabhängige Durchsichten des Programms und ein Abgleich mit der CRM-App ha
 | Aktivität oder Aufgabe ohne Kontakt (Altbestand) liess sich nicht speichern. Eine E-Mail-Adresse in alter Schreibweise sperrte den ganzen Kontakt | Beides lässt sich speichern |
 | Doppelklick auf «Speichern» legte einen Planschritt zweimal an | gesperrt |
 
-**Bekannt und nicht behoben**
+| Balken «Konzeption» verglich die Stunden des Zeitraums mit dem Rahmen des ganzen Projekts | Der Balken zählt den Aufwand über das ganze Projekt |
+| Vergangene Einsätze ohne Referent fehlten in «Abzurechnen» ohne Hinweis | «Abzurechnen» nennt sie mit Betrag und führt zum Einsatz im Kalender |
+| Wurde ein Projekt gelöscht, blieben seine Pendenzen und Planschritte in SharePoint | Sie werden mitgelöscht |
+| Lange Spaltenlisten: Die App las nur die erste Seite der Antwort von Microsoft | Sie liest alle Seiten |
+
+**Neu für den Go-Live**
+
+| Teil | Zweck |
+|---|---|
+| **Speicherprobe** im Benutzermenü | Prüft gegen den echten SharePoint jede Art von Speichern mit eigenen Testeinträgen, liest zurück, vergleicht und löscht wieder. Nur möglich, wenn das Speichern nicht gesperrt ist |
+| `tools/build_pilot.py --golive` und `--zurueck` | Spielt die neue Fassung in den Hauptordner ein und nimmt sie wieder zurück. Die bestehende App liegt dazwischen in `basis/` |
+| Prüfblock M | Die bestehenden Funktionen im Pilot: Projekt, Einsatz, Aufwand, Abrechnung mit PDF, Exporte, Löschen |
+| Prüfblock H | Go-Live-Probe in einer Kopie: einspielen, im Browser prüfen, zurücknehmen |
+
+**Bekannt und so belassen**
 
 | Punkt | Einordnung |
 |---|---|
-| Mehrtägiger Einsatz steht im Kalender nur am ersten Tag | Braucht eine Regel des Auftraggebers: Zählen die Folgetage als Kalendertage oder als Arbeitstage? |
-| Auswertung: Der Balken «Konzeption» vergleicht die Stunden des gewählten Zeitraums mit dem Rahmen des ganzen Projekts | Anzeige kann zu günstig aussehen |
-| Vergangene Einsätze ohne Referent zählen in der Auswertung als Umsatz und fehlen in «Abzurechnen» ohne Hinweis | Anzeige |
-| Wird ein Projekt gelöscht, bleiben seine Pendenzen und Planschritte in SharePoint | Anzeige in der Übersicht unter «Alle» |
-| Ein Datum, das direkt in SharePoint eingetippt wurde, zeigt die App einen Tag früher | Gilt heute schon für die TM-App und die CRM-App |
+| Mehrtägiger Einsatz steht im Kalender am ersten Tag, mit dem Umfang «n Tage» | Die bestehende App und ihr Kalender-Export halten es gleich |
+| Ein Datum, das direkt in SharePoint eingetippt wurde, zeigt die App einen Tag früher | Gilt heute schon für die TM-App und die CRM-App. Die App überschreibt ein solches Datum nicht mehr, wenn es im Formular nicht geändert wird |
+| Firmenliste und Einsatzliste brauchen bei sehr vielen Einträgen über eine Sekunde | Aufbau aus der bestehenden App, unverändert. Gemessen mit 400 Firmen und 3000 Einsätzen |
 
 ## 3. Umfang und Schalter
 
@@ -189,10 +201,12 @@ Die Schreibsperre wird erst aufgehoben, wenn der Auftraggeber den Klicktest frei
 | Ort | Inhalt |
 |---|---|
 | `app.js`, `index.html`, `app.css` (Hauptordner) | produktive App, unverändert |
-| `pilot/tm/` | alle neuen Teile: elf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
+| `pilot/tm/` | alle neuen Teile: zwölf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
 | `pilot/index.html`, `pilot/app.js`, `pilot/app.css` | erzeugt aus der produktiven App. Nicht von Hand ändern |
-| `tools/build_pilot.py` | erzeugt den Pilot und den Entwurf |
+| `tools/build_pilot.py` | erzeugt den Pilot, den Entwurf und die produktive Fassung. Spielt den Go-Live ein und nimmt ihn zurück |
+| `basis/` (erst nach dem Go-Live) | die bestehende App, unverändert. Daraus werden Pilot und produktive Fassung erzeugt |
 | `tests/pruefung.js` | automatische Prüfungen |
+| `tests/package.json` | Bibliotheken für die Prüfung von PDF und Excel-Export. Die App selbst lädt sie aus dem Netz |
 | `tests/ersatz/` | nachgebauter SharePoint und Beispieldaten für Entwurf und Prüfungen |
 
 Der Pilot ist eine Kopie der produktiven App mit sechs einzeiligen Anpassungen. Das Werkzeug bricht ab, wenn eine davon nicht mehr passt.
@@ -241,7 +255,9 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 
 | Block | Inhalt |
 |---|---|
-| A | Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Personen-Knöpfen und Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
+| M | Bestehende Funktionen im Pilot: Projekt anlegen und ändern, Einsatz, Aufwand, Abrechnung erstellen mit PDF, Stand setzen, Excel- und Kalender-Export, Abrechnung und Projekt löschen |
+| H | Go-Live-Probe in einer Kopie des Repositorys: einspielen, produktive Fassung im Browser, erneuter Bau, zurücknehmen |
+| A | Speicherprobe und die Korrekturen aus der Durchsicht. Alle neuen Felder vorhanden: Navigation, Übersicht, Auswertung, Projektliste mit Sortierung, Firmenliste, Kontakt-Ansicht, «Abzurechnen», Firma, Kontakt, Aktivität, Aufgabe, Erfassen-Menü, Kalender in vier Ansichten mit Personen-Knöpfen und Konfliktfall, Projekt mit Notizen, Einsatz ohne Lead, Abrechnung, Stand-Anzeige |
 | B | Ohne neue Felder: Die Reiter bleiben, der Plan zeigt die Einsätze, die Aufgaben kommen vom Kunden. Bestehendes arbeitet, das Speichern einer Notiz fasst das neue Feld nicht an |
 | C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
@@ -249,7 +265,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach der Durchsicht vor dem Go-Live: 288 Prüfungen bestanden.
+Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 327 Prüfungen bestanden.
 
 **Nicht geprüft**
 
@@ -257,18 +273,18 @@ Stand 6. Dezember 2026, nach der Durchsicht vor dem Go-Live: 288 Prüfungen best
 |---|---|
 | Speichern gegen den echten SharePoint | Pilot ist schreibgeschützt. Geprüft ist gegen den nachgebauten SharePoint |
 | Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
-| Erzeugen des Abrechnungs-PDF | Die dafür nötige Bibliothek war in der Prüfumgebung nicht erreichbar |
 | Andere Browser als Chromium | nicht ausgeführt |
 | Uhrzeit von Hand eintippen | In der Prüfumgebung nur nachgestellt. Im Klicktest in Chrome oder Edge prüfen |
-| Der Weg vom Pilot zur produktiven App (Schritt 5) | Noch nicht gebaut und nicht geprobt |
+| Excel-Export | Geprüft mit der Bibliothek in Version 0.18.5. Die App lädt 0.20.3 |
 | Projektplan mit den echten Daten eines grossen Projekts | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit nachgestellten 44 Einsätzen |
 
 ## 9. Nächste Schritte
 
+Der Ablauf steht in `docs/Go-Live.md`.
+
 | Nr. | Schritt | Wer |
 |---|---|---|
-| 1 | Vierter Klicktest im Pilot (lesen) und im Entwurf (speichern) | Auftraggeber |
-| 2 | Neue Felder gemäss Auftrag anlegen (erledigt am 6. Dezember 2026) | ChatGPT mit dem Auftraggeber |
-| 3 | «Stand der neuen Felder» im Pilot prüfen | Auftraggeber |
-| 4 | Nach Freigabe: Schreibsperre im Pilot aufheben, Speichern mit Testeinträgen prüfen, Zwei-Personen-Test | Claude Code und beide internen Personen |
-| 5 | Nach Freigabe: Pilot wird zur produktiven App | Claude Code |
+| 1 | Branch auf `main` übernehmen, Klicktest im Pilot, «Stand der neuen Felder» prüfen | Claude Code nach Freigabe, Auftraggeber |
+| 2 | Schreibsperre im Pilot aufheben, Speicherprobe ausführen, Ergebnis an Claude Code | Claude Code nach Freigabe, Auftraggeber |
+| 3 | Im Pilot arbeiten, Zwei-Personen-Test, Liste «Von Hand zu prüfen» | beide internen Personen |
+| 4 | Umstellen mit `--golive` | Claude Code nach Freigabe |

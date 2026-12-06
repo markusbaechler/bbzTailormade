@@ -520,6 +520,12 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   ok("R4 dieselbe Person nochmals gespeichert: die Zusage bleibt", (await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM === true);
   await p.evaluate((l) => tmApi.patchLookups("EinsaetzeTM", 4, { PersonLookupId0: Number(l) === 103 ? 102 : 103 }), lead4);
   ok("R5 andere Person im Formular der bestehenden App: die Zusage fällt auf «geplant» zurück", !(await feld(p, "EinsaetzeTM", 4)).ZusageLeadTM);
+  const ohneR = await p.evaluate(async () => { const t = TMX.u.today(), e = state.enriched.einsaetze.find((x) => x.personLookupId && h.toDateInput(x.datum) < t && ["offen", "zur Abrechnung"].includes(x.abrechnung) && x.einsatzStatus !== "abgesagt" && !TMX.u.proj(x.projektLookupId).archiviert);
+    const vor = TMX.abrStand(TMX.u.proj(e.projektLookupId)).betrag; delete TM_DEMO.db.EinsaetzeTM.find((x) => Number(x.id) === e.id).fields.PersonLookupId0LookupId; await ctrl.refresh(); ctrl.navigate("abrechnen");
+    const el = document.querySelector(".tmx-ohneref"); return [!!el && /1 vergangener Einsatz ohne Referent/.test(el.textContent), TMX.abrStand(TMX.u.proj(e.projektLookupId)).betrag < vor, e.id]; });
+  gleich("R6 «Abzurechnen» nennt den vergangenen Einsatz ohne Referent, er zählt nicht zum Betrag", ohneR.slice(0, 2), [true, true]);
+  await p.click(".tmx-ohneref .tmx-klink"); await p.waitForTimeout(150);
+  gleich("R7 der Hinweis führt zum Einsatz im Kalender", [await p.evaluate(() => state.filters.route), await p.evaluate(() => TMX.cal.sel)], ["planen", ohneR[2]]);
   await p.close();
 
   // Speicherprobe: spielt jede Schreibart durch und räumt wieder auf

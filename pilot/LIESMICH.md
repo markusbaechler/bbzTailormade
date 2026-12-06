@@ -27,3 +27,5 @@ node tests/pruefung.js /tmp/tm-entwurf
 Der erste Befehl erzeugt den Pilot neu. Der zweite erzeugt den Entwurf mit Beispieldaten und nachgebautem SharePoint. Der dritte lässt alle Prüfungen laufen (braucht Node und Playwright).
 
 Nach jeder Änderung an `tm/` oder an der produktiven App: neu erzeugen, prüfen, beides zusammen einchecken.
+
+Der Ablauf des Go-Live mit den Befehlen `--golive` und `--zurueck` steht in `docs/Go-Live.md`.

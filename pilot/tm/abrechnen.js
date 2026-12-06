@@ -40,6 +40,7 @@ X.views.abrechnen = () => {
   const zeilen = state.enriched.projekte.filter((p) => !p.archiviert).map((p) => ({ p, s: X.abrStand(p) })).filter((x) => x.s.e.length || x.s.k.length)
     .sort((a, b) => b.s.betrag - a.s.betrag || String(a.p.title || "").localeCompare(String(b.p.title || ""), "de"));
   const total = sum(zeilen, (x) => x.s.betrag), jahr = new Date().getFullYear();
+  const heute = U.today(), ohneRef = state.enriched.projekte.filter((p) => !p.archiviert).flatMap((p) => (p.einsaetze || []).filter((e) => !e.personLookupId && e.einsatzStatus !== "abgesagt" && OFFEN.includes(e.abrechnung) && h.toDateInput(e.datum) && h.toDateInput(e.datum) < heute));
   const abr = state.enriched.abrechnungen.slice().sort((a, b) => (h.toDate(b.datum) || 0) - (h.toDate(a.datum) || 0));
   const imJahr = abr.filter((a) => { const d = h.toDate(a.datum); return d && d.getFullYear() === jahr; }), unbezahlt = abr.filter((a) => (a.status || "erstellt") !== "bezahlt");
   const tile = (label, val, sub) => '<div class="tmx-stat"><span class="tmx-stat-l">' + label + '</span><span class="tmx-stat-v">' + val + '</span><span class="tmx-stat-s">' + sub + "</span></div>";
@@ -63,7 +64,10 @@ X.views.abrechnen = () => {
     '<div class="tmx-stats drei">' + tile("Bereit zur Abrechnung", chf0(total), zeilen.length ? "in " + anz(zeilen.length, "Projekt", "Projekten") : "nichts offen") +
       tile("Abgerechnet " + jahr, chf0(sum(imJahr, (a) => a.totalBetrag)), anz(imJahr.length, "Abrechnung", "Abrechnungen")) +
       tile("Noch nicht bezahlt", chf0(sum(unbezahlt, (a) => a.totalBetrag)), anz(unbezahlt.length, "Abrechnung", "Abrechnungen")) + "</div>" +
-    '<section class="tmx-dcard flush"><div class="tmx-dcard-h"><b>Bereit zur Abrechnung <span class="cnt">' + zeilen.length + '</span></b><span class="tmx-dnote">Durchgeführt und noch nicht abgerechnet</span></div><div class="tmx-dcard-b">' + bereit + "</div></section>" +
+    '<section class="tmx-dcard flush"><div class="tmx-dcard-h"><b>Bereit zur Abrechnung <span class="cnt">' + zeilen.length + '</span></b><span class="tmx-dnote">Durchgeführt und noch nicht abgerechnet</span></div><div class="tmx-dcard-b">' + bereit +
+      // Durchgeführt, aber ohne Referent: Das lässt sich nicht abrechnen und soll nicht still fehlen
+      (ohneRef.length ? '<div class="tmx-hint tmx-ohneref" style="padding:10px 20px 14px"><b>' + anz(ohneRef.length, "vergangener Einsatz", "vergangene Einsätze") + " ohne Referent</b> " + (ohneRef.length === 1 ? "fehlt" : "fehlen") + " hier (" + chf0(sum(ohneRef, (x) => (x.totalBetrag || 0) + (x.spesenBerechnet || 0))) +
+        "). Abrechnen lässt sich ein Einsatz erst, wenn ein Referent eingetragen ist: " + ohneRef.slice(0, 6).map((x) => '<button class="tmx-klink" onclick="TMX.calJump(' + x.id + ",'" + h.toDateInput(x.datum) + "')\">" + esc(U.dmy(h.toDateInput(x.datum))) + "</button>").join(", ") + (ohneRef.length > 6 ? " und weitere" : "") + ".</div>" : "") + "</div></section>" +
     '<section class="tmx-dcard flush"><div class="tmx-dcard-h"><b>Zuletzt erstellt <span class="cnt">' + abr.length + "</span></b>" +
       (abr.length ? '<button class="tmx-dlink" onclick="ctrl.navigate(\'abrechnungen\')">Alle Abrechnungen →</button>' : "") + '</div><div class="tmx-dcard-b">' + letzte + "</div></section></div></div>");
 };

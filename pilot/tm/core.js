@@ -111,8 +111,8 @@ U.team = () => { const set = new Set(); const me = U.me(); if (me) set.add(me);
   return [...set].filter((id) => contact(id)).sort((a, b) => U.name(a).localeCompare(U.name(b), "de")); };
 U.umfang = (e) => { const k = e.kategorie || ""; if (k === "Einsatz (Tag)") return (e.dauerTage || 1) > 1 ? e.dauerTage + " Tage" : "Tag"; if (k === "Einsatz (Halbtag)") return "Halbtag"; if (k === "Stunde") return (e.dauerStunden || 0) + " Std."; if (k === "Stück") return (e.anzahlStueck || 0) + " Stück"; return k || "Einsatz"; };
 // Einsätze mit den neuen Angaben (Zusage, Uhrzeit), soweit die Felder vorhanden sind. Abgesagte erscheinen nicht.
-U.einsaetze = () => { const F = X.feat; return state.enriched.einsaetze.filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).map((e) => {
-  const r = state.data.einsaetze.find((x) => Number(x.id) === e.id) || {};
+U.einsaetze = () => { const F = X.feat, roh = new Map(state.data.einsaetze.map((x) => [Number(x.id), x])); return state.enriched.einsaetze.filter((e) => !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).map((e) => {
+  const r = roh.get(e.id) || {};
   return { id: e.id, d: h.toDateInput(e.datum), e, p: U.proj(e.projektLookupId), lead: e.personLookupId || null, co: e.coPersonLookupId || null,
     zL: F.zusagen ? (U.ja(r.ZusageLeadTM) ? "bestätigt" : "geplant") : null, zC: F.zusagen ? (U.ja(r.ZusageCoLeadTM) ? "bestätigt" : "geplant") : null,
     beginn: F.zeiten ? (r.BeginnTM || "") : "", ende: F.zeiten ? (r.EndeTM || "") : "" };
