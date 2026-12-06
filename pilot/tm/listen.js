@@ -26,33 +26,72 @@ const FL = {
   einsaetze: { pre: "ei", sel: "selectedEinsatzId", weg: "reset-einsatz-filters", suche: "Einsätze durchsuchen" },
   konzeption: { pre: "kz", sel: "selectedKonzId", weg: "kz-reset-filters", suche: "Aufwand durchsuchen" },
   abrechnungen: { pre: "abr", sel: "selectedAbrId", weg: "abr-reset-filters", suche: "Abrechnungen durchsuchen" },
-  firmen: { pre: "fi", sel: "selectedFirmaId", weg: "fi-reset-filters", suche: "Firma oder Ort suchen", titel: "Firmen" },
+  // Firmen: Klassifizierung und VIP sind keine Filter mehr (sortieren geht über die Tabelle). Vorn steht der Umschalter nach Kategorie.
+  firmen: { pre: "fi", sel: "selectedFirmaId", weg: "fi-reset-filters", suche: "Firma oder Ort suchen", ohne: ["klassifizierung", "vip"], art: { anzeigen: "wahl" }, vor: () => X.fiKatLeiste ? X.fiKatLeiste() : "" },
 };
 // Wenige feste Werte stehen offen als Knöpfe, lange Listen (Firma, Person) als Auswahl
-const ART = { jahr: "chips", klassifizierung: "chips", vip: "chips", anzeigen: "seg" };
+const ART = { jahr: "chips", anzeigen: "seg" };
 X.fSet = (k, v) => { const r = state.filters.route, c = FL[r]; if (!c) return; const f = state.filters[r]; f[k] = f[k] === v ? "" : v; state.ui[c.sel] = null; ctrl.render(); };
 X.after.push((r) => { const c = FL[r]; if (!c) return;
   const wrap = document.querySelector("." + c.pre + "-wrap"), sb = wrap && wrap.querySelector("." + c.pre + "-sidebar"); if (!sb || wrap.querySelector(".tmx-fbar")) return;
-  const f = state.filters[r], gr = new Map(), q = (el, kl) => el && el.querySelector("." + c.pre + kl);
+  const f = state.filters[r], gr = new Map(), q = (el, kl) => el && el.querySelector("." + c.pre + kl), ohne = c.ohne || [];
+  // Ein Filter, den es in der Leiste nicht mehr gibt, darf nicht unsichtbar weiterwirken
+  if (ohne.some((k) => f[k])) { ohne.forEach((k) => { f[k] = ""; }); return ctrl.render(); }
   sb.querySelectorAll("[data-fkey]").forEach((it) => { const k = it.dataset.fkey, lbl = q(it.closest("." + c.pre + "-sb-sec"), "-sb-lbl");
+    if (ohne.includes(k)) return;
     if (!gr.has(k)) gr.set(k, { k, titel: lbl ? lbl.textContent.trim() : k, werte: [] });
     gr.get(k).werte.push([k === "vip" ? "ja" : it.dataset.fval, (q(it, "-sb-iname") || it).textContent.trim()]); });
   const ist = (k, v) => String(f[k] || "") === v;
   const knopf = (k, v, t, an) => '<button class="' + (ist(k, v) ? an : "") + '" aria-pressed="' + ist(k, v) + '" data-v="' + esc(v) + '" onclick="TMX.fSet(\'' + k + "',this.dataset.v)\">" + esc(t) + "</button>";
-  const teil = (g) => { const art = ART[g.k], k = g.k;
+  const teil = (g) => { const art = (c.art && c.art[g.k]) || ART[g.k], k = g.k;
     if (art === "seg") return '<div class="tmx-seg" role="group" aria-label="' + esc(g.titel) + '">' + g.werte.map((w) => knopf(k, w[0], w[1], "active")).join("") + "</div>";
     if (art === "chips") return '<div class="tmx-chips tmx-jahre" role="group" aria-label="' + esc(g.titel) + '">' + (k === "jahr" ? knopf(k, "", "Alle Jahre", "on") : "") + g.werte.map((w) => knopf(k, w[0], w[1], "on")).join("") + "</div>";
     return '<label class="tmx-fwahl' + (f[k] ? " on" : "") + '"><span>' + esc(g.titel) + '</span><select aria-label="' + esc(g.titel) + '" data-fwahl="' + k + '" onchange="TMX.fSet(\'' + k + "',this.value)\"><option value=\"\">alle</option>" +
-      g.werte.map((w) => '<option value="' + esc(w[0]) + '"' + (ist(k, w[0]) ? " selected" : "") + ">" + esc(w[1]) + "</option>").join("") + "</select></label>"; };
-  const bar = document.createElement("div"); bar.className = "tmx-leiste tmx-fbar" + (c.titel ? " solo" : ""); bar.id = "tmx-fbar";
-  bar.innerHTML = (c.titel ? '<span class="tmx-sub-l">' + c.titel + "</span>" : "") + '<i id="tmx-fsuche"></i><div class="tmx-ffilter">' + [...gr.values()].filter((g) => g.werte.length).map(teil).join("") +
+      g.werte.filter((w) => w[0] !== "").map((w) => '<option value="' + esc(w[0]) + '"' + (ist(k, w[0]) ? " selected" : "") + ">" + esc(w[1]) + "</option>").join("") + "</select></label>"; };
+  const bar = document.createElement("div"); bar.className = "tmx-leiste tmx-fbar"; bar.id = "tmx-fbar";
+  bar.innerHTML = '<i id="tmx-fsuche"></i><div class="tmx-ffilter">' + (c.vor ? c.vor() : "") + [...gr.values()].filter((g) => g.werte.length).map(teil).join("") +
     (Object.values(f).some(Boolean) ? '<button class="tmx-fweg" data-action="' + c.weg + '">Filter löschen</button>' : "") + "</div>";
   // Das Suchfeld der bestehenden App zieht mit um: Eingabe, Verzögerung und Cursor bleiben damit dieselben
   const inp = sb.querySelector("input[data-search-key]"), platz = bar.querySelector("#tmx-fsuche");
   if (inp) { inp.className = "tmx-in tmx-suche"; inp.removeAttribute("style"); inp.placeholder = c.suche; inp.setAttribute("aria-label", c.suche); platz.replaceWith(inp); } else platz.remove();
-  const neu = wrap.querySelector("." + c.pre + "-toolbar [data-action^='new-'], ." + c.pre + "-toolbar .tmx-neu-firma");
-  if (neu) { neu.className = "tmx-btn pri tmx-leiste-r" + (neu.classList.contains("tmx-neu-firma") ? " tmx-neu-firma" : ""); bar.appendChild(neu); }
-  wrap.insertBefore(bar, wrap.firstElementChild);
+  const tb = q(wrap, "-toolbar"), meta = q(wrap, "-meta"), neu = tb && tb.querySelector("[data-action^='new-'], .tmx-neu-firma"); if (!tb) return;
+  // In den Seitenkopf: die Zählzeile (über dem Titel) und rechts ein Knopf für Drucken und Export sowie der Knopf für Neues
+  const rechts = document.createElement("div"); rechts.dataset.kopf = "r"; rechts.hidden = true;
+  rechts.innerHTML = X.ausKnopf("tmx-liste-aus", "TMX.listeAus(this)");
+  if (neu) { neu.className = "tmx-btn pri" + (neu.classList.contains("tmx-neu-firma") ? " tmx-neu-firma" : ""); rechts.appendChild(neu); }
+  if (meta) { meta.dataset.kopf = "k"; tb.appendChild(meta); }
+  // Die Leiste steht im Kopf der Karte, an der Stelle des alten Titels
+  const alt = tb.firstElementChild; tb.insertBefore(bar, alt); if (alt && alt.querySelector("[class$='-title']")) alt.remove();
+  tb.appendChild(rechts);
+});
+
+// Spaltenköpfe der bestehenden Tabellen: der Sortierpfeil bekommt ein eigenes Element, damit er sich zurücknehmen lässt
+X.after.push(() => { document.querySelectorAll(":is(.ei-tbl, .kz-tbl, .fi-tbl) thead th").forEach((th) => { if (th.querySelector(".tmx-sorti")) return;
+  const m = /^(.*?)\s*([↕↑↓])\s*$/.exec(th.textContent.trim()); if (m && !th.children.length) th.innerHTML = esc(m[1]) + '<span class="tmx-sorti' + (m[2] === "↕" ? " frei" : "") + '" aria-hidden="true">' + m[2] + "</span>"; }); });
+// Erstellte Abrechnungen: das Datum als Kachel
+X.after.push((r) => { if (r !== "abrechnungen") return;
+  document.querySelectorAll(".abr-card[data-action='abr-select']").forEach((k) => { const a = state.enriched.abrechnungen.find((x) => x.id === Number(k.dataset.id)), dz = k.querySelector(".abr-card-date"), d = a ? h.toDateInput(a.datum) : "";
+    if (dz && d && !dz.querySelector(".tmx-date")) dz.innerHTML = X.datumKachel(d); }); });
+
+// Einsätze und Aufwand: Zeilen wie auf der Übersicht. Vorn das Datum als Kachel, dann das Projekt mit der Firma darunter.
+// Das Jahr steht nur in der Kachel, wenn es nicht das laufende ist.
+X.datumKachel = (d) => { const o = U.pd(d), j = o.getFullYear() === U.pd(U.today()).getFullYear() ? "" : " ’" + String(o.getFullYear()).slice(2);
+  return '<span class="tmx-date" data-druck="' + U.wt(d) + ", " + U.dmy(d) + '"><small>' + U.wt(d) + "</small><b>" + o.getDate() + "</b><small>" + U.monat(o.getMonth()).slice(0, 3) + j + "</small></span>"; };
+// Kachel mit zwei Buchstaben für eine Firma. Rechtsformen zählen nicht mit.
+const FORM = /^(ag|gmbh|sa|sarl|ltd|inc|co|kg|&|und|der|die|das|von|st\.?)$/i;
+X.firmaKachel = (name) => { const w = String(name || "").split(/[\s.\-/]+/).filter((x) => x && !FORM.test(x)), a = w[0] || String(name || "?");
+  return '<span class="tmx-kachel" aria-hidden="true">' + esc((w.length > 1 ? a[0] + w[1][0] : a.slice(0, 2)).toUpperCase()) + "</span>"; };
+X.after.push((r) => { const art = r === "einsaetze" ? ["ei", state.enriched.einsaetze] : r === "konzeption" ? ["kz", state.enriched.konzeption] : null; if (!art) return;
+  document.querySelectorAll("tr." + art[0] + "-row[data-id]").forEach((tr) => { const e = art[1].find((x) => x.id === Number(tr.dataset.id)), dz = tr.querySelector("." + art[0] + "-td-date"), pz = tr.querySelector("." + art[0] + "-td-proj");
+    if (!e || !dz || dz.querySelector(".tmx-date")) return;
+    const d = h.toDateInput(e.datum), p = U.proj(e.projektLookupId);
+    if (d) dz.innerHTML = X.datumKachel(d);
+    if (pz && p) { const rest = [...pz.querySelectorAll("div")];
+      pz.innerHTML = '<span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>" + esc([p.firmaName, p.projektNr ? "#" + p.projektNr : ""].filter(Boolean).join(" · ")) + "</small></span>";
+      rest.forEach((x) => pz.firstElementChild.appendChild(x)); }
+    // Kein Strich, wo nichts steht
+    tr.querySelectorAll("td, td > div, td > span").forEach((el) => { if (!el.children.length && el.textContent.trim() === "—") { if (el.tagName === "TD") el.textContent = ""; else el.remove(); } });
+  });
 });
 
 // Abrechnung erstellen: Einsätze ohne Referent werden nicht abgerechnet. Die Seite sagt, wie viele deshalb fehlen.

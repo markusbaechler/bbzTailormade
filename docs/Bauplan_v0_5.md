@@ -1,6 +1,6 @@
 # bbz Tailormade · Bauplan 0.5
 
-**Stand 6. Dezember 2026, ergänzt nach der Durchsicht vor dem Go-Live | ersetzt Bauplan 0.4**
+**Stand 6. Dezember 2026, ergänzt nach dem fünften Klicktest und der Durchsicht vor dem Go-Live | ersetzt Bauplan 0.4**
 **Gilt zusammen mit `docs/Auftrag_ChatGPT_SharePoint_Felder.md` (Auftrag an ChatGPT) und `docs/Go-Live.md` (Ablauf des Go-Live).**
 
 ## Begriffe
@@ -109,6 +109,64 @@ Die Zahl «Noch nicht abgerechnet» in der Auswertung gilt für den gewählten Z
 | **Schritte ohne Datum** | Sie stehen unter der Zeitachse und lassen sich dort öffnen. Offene Rückmeldungen («wartet auf») stehen in einer eigenen Liste darunter |
 
 **Annahme zum Projektplan.** Das genannte Projekt war in der Prüfumgebung nicht einsehbar. Nachgestellt wurde ein Projekt mit 44 Einsätzen über 15 Monate: Der alte Plan zeigte dafür 44 Zeilen und abgeschnittene Monatsnamen. Ob das der gemeinte Mangel ist, zeigt der nächste Klicktest.
+
+### Anpassungen nach dem vierten Klicktest
+
+| Rückmeldung des Auftraggebers | Umsetzung |
+|---|---|
+| «Zurück» wird übersehen, Navigation intuitiver | Jede Einzelseite (Firma, Projekt, Abrechnung erstellen) hat oben links den Knopf «Zurück» und daneben den Pfad, zum Beispiel Projekte › Beispielbank AG › Führung im Wandel. Jeder Teil des Pfads ist anklickbar. Die alten «Zurück»-Links sind entfernt |
+| Firmenliste: nur Kunden zeigen, Filter A/B/C, Akquisition und VIP weg | Die Liste öffnet mit «Kunden». Ein Umschalter bietet Kunden, Lieferanten, Übrige, Alle. Über der Liste steht, wie viele Firmen ausgeblendet sind, mit «Alle zeigen». Die Filter nach Segment und VIP sind entfernt, sortiert wird über die Spaltenköpfe. Segment und VIP bleiben als Angabe in der Zeile sichtbar |
+| Notizen im Projekt umbenennen | «Notizen zum Projekt» (Feld Bemerkungen des Projekts) und «Notizen aus CRM» (Aktivitäten aus dem CRM). Im Überblick heisst die Karte «Letzte Notiz aus CRM» |
+| Plan: Klick auf einen Einsatz soll nicht in den Kalender führen | Der Klick öffnet die Einzelheiten als Fenster über dem Plan: Uhrzeit, Zusage, Zuteilen, «Bearbeiten». Der Plan bleibt stehen und zeigt die Änderung sofort. «+ Einsatz» steht im Kopf des Plans. «Im Kalender zeigen» ist ein Knopf im Fenster |
+| Kontakt-Ansicht schlecht gestaltet, Adresse fehlt | Neuer Aufbau: Kopf mit Name, Funktion und Firma; Knöpfe für E-Mail und Anruf; die Blöcke «Erreichbar», «Zur Person» und «Adresse». Bezeichnung und Wert stehen nebeneinander |
+| «+ Aktivität» oben rechts auf der Firmenseite ist irreführend | Entfernt. Der Knopf steht bei der Karte «Aktivitäten» |
+| Drucken und Export, vor allem Kalender und Projektplan | «Drucken / Export» im Kalender (Drucken, Excel-Liste, Outlook-Termine) und im Projektplan (Drucken, Excel-Liste). «Drucken» auf den Listen Projekte, Einsätze, Aufwand und erstellte Abrechnungen. Firmenliste mit Drucken und Excel-Liste |
+
+| Begriff | Regel |
+|---|---|
+| **Zurück** | Führt einen Schritt zurück auf die vorher gezeigte Seite; der Knopf nennt sein Ziel. Ein Projekt öffnet im Reiter, in dem es verlassen wurde. Die Zurück-Taste des Browsers geht denselben Weg. Ist ein Formular offen, schliesst sie zuerst das Formular. Ohne Vorgeschichte führt «Zurück» zur übergeordneten Liste |
+| **Kategorie der Firma** | Massgebend ist das Feld `Kategorie` der CRM-Liste. Firmen ohne Kategorie zählen als Kunden, damit keine Firma verschwindet. Fehlt das Feld, entfällt der Umschalter |
+| **Adresse beim Kontakt** | Das CRM führt keine Adresse je Person. Gezeigt wird die Adresse der Firma. Bei der Firma «Privatpersonen» steht der Kommentar des Kontakts als «Adresse und Notizen». Fehlt die Adresse, führt ein Knopf zum Formular der Firma |
+| **Druckansicht** | Gedruckt wird ein eigenes Blatt in A4 quer mit Titel und Datum. Der Kalender druckt den gezeigten Zeitraum mit der gewählten Person, darunter die Liste der Einsätze. Der Projektplan druckt die ganze Zeitachse, darunter Einsätze und Planschritte. Das Blatt zeigt immer die breite Fassung, unabhängig von der Fensterbreite. Ein PDF entsteht über «Als PDF speichern» im Druckdialog |
+| **Excel-Liste** | Eine Zeile je Einsatz, Planschritt oder Firma, das Datum in sortierbarer Form. Mit der Excel-Bibliothek der bestehenden App entsteht eine .xlsx-Datei, ohne sie eine .csv-Datei, die Excel öffnet |
+| **Outlook-Termine** | Derselbe Aufbau und dieselbe Kennung je Einsatz wie im bestehenden Kalender-Export. Abgesagte Einsätze fehlen |
+| **Entwurf** | Die eingebettete Vorschau sperrt Drucken und Herunterladen. Dort bleibt die Druckansicht als Vorschau stehen, und der Export zeigt die Tabelle mit «Tabelle kopieren». Im Pilot entstehen Ausdruck und Datei |
+| **Esc** | Schliesst Ansichten (Kontakt, Einsatz, Export-Vorschau, Druckansicht). Formulare bleiben offen, damit keine Eingabe verloren geht |
+
+**Annahme zur Firmenliste.** «Akquisition» ist in den Daten ein Segment, keine Kategorie. Firmen in Akquisition bleiben deshalb unter «Kunden» sichtbar. Sollen sie ausgeblendet sein, braucht es dafür eine eigene Regel.
+
+### Anpassungen nach dem fünften Klicktest
+
+Rückmeldung des Auftraggebers: Das Design bricht. Die Übersicht ist zugänglich, die anderen Darstellungen fallen deutlich ab. Leitsatz der Umsetzung: **ein Seitenkopf, eine Zeilensprache**, beide von der Übersicht übernommen.
+
+| Was abfiel | Umsetzung |
+|---|---|
+| Jede Seite hatte einen anderen Kopf: kleiner Titel, Reiter, Filter und Knöpfe an wechselnden Stellen | Alle Hauptseiten haben denselben Kopf wie die Übersicht: oben eine graue Zeile, die sagt, was die Seite zeigt (zum Beispiel «132 Kunden · 68 weitere Firmen sind ausgeblendet»), darunter der grosse Titel, daneben die Reiter der Unterseiten, rechts die Knöpfe. Titel und erste Karte stehen auf allen Hauptseiten an derselben Stelle |
+| Suche und Filter lagen lose auf dem Hintergrund | Sie stehen im Kopf der Karte, deren Liste sie filtern |
+| Listen waren enge Tabellen mit Strichen, Farbmarken und Sortierpfeilen in jeder Spalte | Zeilen wie auf der Übersicht: vorn eine Kachel (Kürzel der Firma oder Datum), dann der Haupttext kräftig und der Nebentext grau darunter. Leere Felder bleiben leer. Der Stand ist Punkt und Wort. Der Sortierpfeil steht nur an der sortierten Spalte, an den übrigen erscheint er beim Überfahren |
+| Zwei Knöpfe für die Ausgabe («Drucken» und «Export») | Ein Knopf «Drucken / Export» auf jeder Liste. Auf Auswertung und «Abzurechnen» heisst er «Export» |
+| Karten füllten immer die ganze Fensterhöhe | Eine Karte ist so hoch wie ihr Inhalt, höchstens so hoch wie das Fenster. Lange Listen scrollen in der Karte, Filter und Spaltenköpfe bleiben stehen |
+| Telefon: Listen ohne Rand, Projektliste als Karte | Alle Listen sind Karten mit Rand wie auf der Übersicht. Die ganze Seite scrollt, Suche und Filter wandern mit nach oben weg |
+
+| Begriff | Regel |
+|---|---|
+| **Hauptseite** | Übersicht, Firmen, Projekte (Alle Projekte, Einsätze, Aufwand, Auswertung), Kalender, Abrechnung (Abzurechnen, Erstellt). Einzelseiten (Firma, Projekt, Abrechnung erstellen) behalten «Zurück» und Pfad |
+| **Kalender** | Der gezeigte Zeitraum ist der Titel der Seite, zum Beispiel «Dezember 2026» |
+| **Kachel der Firma** | Zwei Buchstaben aus den ersten zwei Wörtern des Namens. Rechtsformen wie AG oder GmbH zählen nicht. Die Farbmarken je Firma in Einsätze und Aufwand entfallen |
+| **Datumskachel** | Wochentag, Tag, Monat. Das Jahr steht nur dabei, wenn es nicht das laufende ist. Im Ausdruck steht das volle Datum |
+| **Farbige Marke** | Steht in den Listen Einsätze und Aufwand nur noch, wo etwas zu tun ist («Referent offen», «Klärung nötig»). Segment und VIP der Firma bleiben Marken |
+| **Punkt bei der Firma** | Steht in der Spalte «Letzte CRM-Aktivität» und nennt beim Überfahren seine Bedeutung |
+| **Export** | «Excel oder Outlook» im Menü und der Knopf «Export» öffnen den bestehenden Export-Dialog unverändert. Die alte Schaltfläche «Export» oben rechts ist ausgeblendet. Diese Regel ersetzt die Aufteilung der Knöpfe aus dem vierten Klicktest |
+| **Stelle beim Neuzeichnen** | Wird dieselbe Seite neu gezeichnet, bleibt die Liste an der Stelle stehen, an der man war. Das gilt neu auch für die Projektliste und für die Listen auf dem Telefon |
+
+**Entscheide ohne Vorgabe des Auftraggebers.** Die Rückmeldung nannte kein Zielbild. Folgende Punkte hat Claude Code entschieden; jeder lässt sich einzeln zurücknehmen.
+
+| Entscheid | Folge |
+|---|---|
+| Zwei Zeilen Text je Eintrag in allen Listen | Zeilenhöhe bei 1440 × 900: Projekte 63 statt 39 px, Firmen 63 statt 58 px, Einsätze und Aufwand 69 statt 61 px. Die Projektliste zeigt dadurch rund 11 statt 17 Projekte ohne Scrollen |
+| Farbmarken je Firma entfernt, Stand als Punkt und Wort | Ruhigeres Bild; die Firma ist nur noch am Namen erkennbar |
+| Ein Knopf «Drucken / Export» | Der bestehende Export liegt einen Klick tiefer |
+| Zeitraum als Titel des Kalenders | Das Wort «Kalender» steht nur noch in der Navigation |
 
 ### Durchsicht vor dem Go-Live (6. Dezember 2026)
 
@@ -225,7 +283,7 @@ Der Pilot ist eine Kopie der produktiven App mit sechs einzeiligen Anpassungen. 
 | 3 | Pflichtprüfung «Lead» abschaltbar | Einsatz ohne Referent |
 | 4 | Abrechnung nimmt nur Einsätze mit Lead auf | kein Betrag ohne Person |
 | 5 | Link «alle Aktivitäten» öffnet die Firmenseite | kein Absprung in die CRM-App |
-| 6 | Datenzugriff, Einstellungen und Feldnamen für die neuen Teile erreichbar | neue Teile nutzen denselben Zugang |
+| 6 | Datenzugriff, Einstellungen, Feldnamen und der Baustein für Outlook-Termine für die neuen Teile erreichbar | neue Teile nutzen denselben Zugang und denselben Kalender-Export |
 
 ## 6. Neue Felder
 
@@ -254,6 +312,7 @@ Die Art «Durchführung» im Plan wird nicht gespeichert. Präsenztermine kommen
 | Formulare für Firma, Kontakt, Aktivität, Aufgabe | Wie in der CRM-App gilt: Wer zuletzt speichert, dessen Stand bleibt |
 | Doppelte Einträge | Der Knopf «Speichern» ist während des Speicherns gesperrt. Eine Absicherung in SharePoint (`TMRequestId`) gibt es nicht |
 | Rechte | Es gelten die Rechte von SharePoint |
+| Drucken und Export | Beide lesen nur. Sie ändern nichts in SharePoint und sind auch mit Schreibsperre nutzbar |
 | Abrechnung, PDF, Excel-Export, Kalender-Export | Programmteile unverändert. Zwei Änderungen: Einsätze ohne Lead werden nicht abgerechnet. Wer von «Abzurechnen» kommt, findet das Bereite angekreuzt und kehrt mit «Zurück» dorthin zurück |
 
 ## 8. Prüfungen
@@ -269,10 +328,14 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | C | Schreibsperre: kein Speichern erreicht Microsoft, auch nicht eine vorbereitete Abrechnung. Daten unverändert |
 | D | Kennzahlen der unveränderten App und des Pilots sind auf gleichen Daten gleich |
 | G | Filterleiste auf Einsätze, Aufwand, Firmen und erstellten Abrechnungen (Auswahl, Jahr, Suche, Löschen, Einzelheiten, Telefon). Raster: linker und rechter Rand jeder Seite. Projektplan: eine Zeile je Spur, Lage auf der Achse, nichts überdeckt sich, auch bei 44 Einsätzen und breiten Beschriftungen |
+| H | Weg zurück: Knopf, Pfad, Zurück-Taste des Browsers, offenes Formular. Kontakt-Ansicht mit Adresse, auch ohne Adresse und bei «Privatpersonen». Einsatz im Plan: zuteilen, Zusage, Uhrzeit, Bearbeiten, Schreibsperre. Drucken: Kalender in vier Ansichten, Projektplan, Listen, auch im schmalen Fenster. Export: Dateien werden erzeugt und gelesen (CSV, .ics), Aufruf der Excel-Bibliothek, Verhalten im Entwurf mit «Tabelle kopieren» |
+| I | Seitenkopf und Zeilen: Titel und erste Karte stehen auf jeder Hauptseite wie auf der Übersicht (drei Breiten). Zeile über dem Titel, Reiter an fester Stelle, Filter in der Karte, kein Strich als Platzhalter, Kacheln, Punkt und Wort, Sortierpfeil. Ein Knopf für Drucken und Export, der bestehende Export öffnet sich unverändert. Projektliste mit 49 Projekten scrollt in der Karte. Telefon: ganze Seite scrollt, Stelle bleibt beim Neuzeichnen |
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 341 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
+Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live: 484 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
+
+Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 
 **Nicht geprüft**
 
@@ -281,8 +344,11 @@ Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 341 Prüfungen bestan
 | Speichern gegen den echten SharePoint | Pilot ist schreibgeschützt. Geprüft ist gegen den nachgebauten SharePoint |
 | Leeren einer Nachschlagespalte (Person von einem Einsatz entfernen) | Verhalten des echten SharePoint nicht bestätigt |
 | Andere Browser als Chromium | nicht ausgeführt |
-| Uhrzeit von Hand eintippen | In der Prüfumgebung nur nachgestellt. Im Klicktest in Chrome oder Edge prüfen |
-| Excel-Export | Geprüft mit der Bibliothek in Version 0.18.5. Die App lädt 0.20.3 |
+| Ausdruck auf Papier und Druckdialog eines echten Browsers | Geprüft ist das von Chromium erzeugte PDF |
+| Excel-Datei mit der Bibliothek der App (Fassung 0.20.3) | Die Quelle war in der Prüfumgebung nicht erreichbar. Geprüft ist mit Fassung 0.18.5 derselben Bibliothek |
+| Einlesen der .ics-Datei in Outlook | nicht ausgeführt. Geprüft ist der Inhalt der Datei |
+| Zurück-Taste des Browsers im Entwurf (eingebettete Vorschau) | dort nicht prüfbar. Der Knopf «Zurück» der App arbeitet unabhängig davon |
+| Listen mit den echten Daten (132 Firmen, lange Namen, fehlende Angaben) | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit erfundenen Daten, die Firmenliste zusätzlich von Hand mit 132 nachgestellten Firmen |
 | Projektplan mit den echten Daten eines grossen Projekts | Die echten Daten sind in der Prüfumgebung nicht einsehbar. Geprüft ist mit nachgestellten 44 Einsätzen |
 
 ## 9. Nächste Schritte

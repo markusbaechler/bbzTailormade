@@ -46,21 +46,22 @@ X.views.abrechnen = () => {
   const tile = (label, val, sub) => '<div class="tmx-stat"><span class="tmx-stat-l">' + label + '</span><span class="tmx-stat-v">' + val + '</span><span class="tmx-stat-s">' + sub + "</span></div>";
 
   const bereit = zeilen.length ? '<div class="tmx-tscroll"><table class="tmx-table tmx-atab bereit"><thead><tr><th>Projekt</th><th>Umfang</th><th class="num">Betrag</th><th></th></tr></thead><tbody>' +
-    zeilen.map(({ p, s }) => "<tr><td><b>" + esc(p.title) + "</b><small>" + esc(p.firmaName || "") + " · #" + esc(p.projektNr || p.id) + "</small></td>" +
+    zeilen.map(({ p, s }) => '<tr><td><span class="tmx-zl">' + X.firmaKachel(p.firmaName) + '<span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>" + esc(p.firmaName || "") + " · #" + esc(p.projektNr || p.id) + "</small></span></span></td>" +
       "<td>" + [s.e.length ? anz(s.e.length, "Einsatz", "Einsätze") : "", s.k.length ? anz(s.k.length, "Aufwand", "Aufwände") : ""].filter(Boolean).join(" · ") +
         (s.klaer ? '<small class="warn">' + anz(s.klaer, "Aufwand", "Aufwände") + " mit «Klärung nötig»</small>" : "") + (s.spaeter ? "<small>später dazu: " + chf0(s.spaeter) + " geplant</small>" : "") + "</td>" +
       '<td class="num"><b>' + chf0(s.betrag) + "</b></td>" +
       '<td class="akt"><button class="tmx-btn pri" onclick="TMX.abrStart(' + p.id + ')">Abrechnung erstellen</button></td></tr>').join("") + "</tbody></table></div>"
     : '<div class="tmx-hint" style="padding:6px 20px 14px">Zurzeit ist nichts abzurechnen. Durchgeführte Einsätze und verrechenbarer Aufwand erscheinen hier von selbst.</div>';
 
-  const letzte = abr.length ? '<div class="tmx-tscroll"><table class="tmx-table tmx-atab letzte"><thead><tr><th>Datum</th><th>Abrechnung</th><th>Stand</th><th class="num">Betrag</th></tr></thead><tbody>' +
+  const letzte = abr.length ? '<div class="tmx-tscroll"><table class="tmx-table tmx-atab letzte"><thead><tr><th class="dat">Datum</th><th>Abrechnung</th><th>Stand</th><th class="num">Betrag</th></tr></thead><tbody>' +
     abr.slice(0, 6).map((a) => { const p = U.proj(a.projektLookupId), st = a.status || "erstellt";
-      return '<tr class="click" tabindex="0" role="link" onclick="TMX.abrZeige(' + a.id + ')" onkeydown="if(event.key===\'Enter\')TMX.abrZeige(' + a.id + ')"><td>' + U.dmy(h.toDateInput(a.datum)) + "</td>" +
+      return '<tr class="click" tabindex="0" role="link" onclick="TMX.abrZeige(' + a.id + ')" onkeydown="if(event.key===\'Enter\')TMX.abrZeige(' + a.id + ')"><td class="dat">' + (h.toDateInput(a.datum) ? X.datumKachel(h.toDateInput(a.datum)) : "") + "</td>" +
         "<td><b>" + esc(a.title || "Abrechnung") + "</b><small>" + esc([p ? p.firmaName : "", a.projektTitle || (p ? p.title : "")].filter(Boolean).join(" · ")) + "</small></td>" +
         '<td><span class="tmx-z ' + (STATUS[st] || "gray") + '">' + esc(st) + '</span></td><td class="num">' + chf0(a.totalBetrag || 0) + "</td></tr>"; }).join("") + "</tbody></table></div>"
     : '<div class="tmx-hint" style="padding:6px 20px 14px">Noch keine Abrechnung erstellt.</div>';
 
   ui.render('<div class="tmx-dash tmx-seite"><div class="tmx-dash-in">' +
+    '<div data-kopf="k">' + (zeilen.length ? anz(zeilen.length, "Projekt", "Projekte") + " bereit zur Abrechnung" : "Zurzeit ist nichts abzurechnen") + "</div>" +
     '<div class="tmx-stats drei">' + tile("Bereit zur Abrechnung", chf0(total), zeilen.length ? "in " + anz(zeilen.length, "Projekt", "Projekten") : "nichts offen") +
       tile("Abgerechnet " + jahr, chf0(sum(imJahr, (a) => a.totalBetrag)), anz(imJahr.length, "Abrechnung", "Abrechnungen")) +
       tile("Noch nicht bezahlt", chf0(sum(unbezahlt, (a) => a.totalBetrag)), anz(unbezahlt.length, "Abrechnung", "Abrechnungen")) + "</div>" +

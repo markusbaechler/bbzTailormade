@@ -30,9 +30,11 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const U = "http://127.0.0.1:" + sDemo.address().port + "/index.html", UR = "http://127.0.0.1:" + sRoot.address().port + "/index.html";
   const browser = await chromium.launch();
 
-  const oeffne = async (query, breite, hoehe) => {
-    const p = await browser.newPage({ viewport: { width: breite || 1440, height: hoehe || (breite && breite < 500 ? 844 : 900) } });
-    p.fehler = [];
+  const oeffne = async (query, breite, hoehe, opt) => {
+    const sicht = { width: breite || 1440, height: hoehe || (breite && breite < 500 ? 844 : 900) };
+    const p = opt ? await (await browser.newContext({ viewport: sicht, permissions: opt.rechte || [], acceptDownloads: true })).newPage() : await browser.newPage({ viewport: sicht });
+    if (opt && opt.init) await p.addInitScript(opt.init);
+    p.fehler = []; p.setDefaultTimeout(12000);
     p.on("console", (m) => { if (m.type() === "error") p.fehler.push(m.text()); });
     p.on("pageerror", (e) => p.fehler.push("Seitenfehler: " + e.message));
     await p.goto(U + (query || ""));
@@ -120,10 +122,10 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
 
   // Projektliste
   await p.click('.tm-nav .tm-nav-btn:visible:has(span:text-is("Projekte"))'); await p.waitForTimeout(120);
-  const liste = () => p.evaluate(() => ({ n: document.getElementById("tmx-pl-n").textContent, firmen: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => r.querySelector("td.firma").textContent + (r.classList.contains("wdh") ? " (wie oben)" : "")), ids: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => Number(r.dataset.pid)) }));
+  const liste = () => p.evaluate(() => ({ n: document.getElementById("tmx-pl-n").textContent, firmen: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => r.querySelector("td.firma .tmx-zl-t").textContent + (r.classList.contains("wdh") ? " (wie oben)" : "")), ids: [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => Number(r.dataset.pid)) }));
   gleich("P1 aktive Projekte: eine Zeile je Projekt, nach Firma geordnet, keine Zwischenzeilen", [await liste(), await p.evaluate(() => document.querySelectorAll(".tmx-ptab tbody tr:not(.click)").length), await p.evaluate(() => document.getElementById("tmx-pl-sub").textContent)],
     [{ n: "4", firmen: ["Alpen Logistik AG", "Beispielbank AG", "Beispielbank AG (wie oben)", "Muster Versicherung AG"], ids: [44, 42, 41, 43] }, 0, "Projekte bei 3 Firmen"]);
-  ok("P1a jedes Projekt braucht nur eine Zeile", await p.evaluate(() => [...document.querySelectorAll(".tmx-ptab tr.click")].every((r) => r.getBoundingClientRect().height <= 46)));
+  ok("P1a alle Projektzeilen sind gleich hoch: Hauptzeile mit einer Zeile darunter, höchstens 66 px", await p.evaluate(() => { const hs = [...document.querySelectorAll(".tmx-ptab tr.click")].map((r) => r.getBoundingClientRect().height); return hs.length > 0 && Math.max(...hs) <= 66 && Math.max(...hs) - Math.min(...hs) <= 1; }));
   const jahre = await p.evaluate(() => [...new Set(state.enriched.projekte.filter((x) => !x.archiviert).flatMap(TMX.pJahre))].sort().reverse());
   gleich("P2 Jahres-Chips, neuestes Jahr zuerst", await p.evaluate(() => [...document.querySelectorAll(".tmx-jahre button")].map((b) => b.textContent)), ["Alle Jahre"].concat(jahre));
   ok("P3 das Jahr aus der Projektnummer zählt mit", jahre.includes("2026") && jahre.includes("2027") && !jahre.includes("2025"), jahre);
@@ -152,11 +154,13 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const kpi = await p.evaluate(() => state.ui.pdKpiOpen);
   await p.click(".tmx-geschw .tmx-ptag"); await p.waitForTimeout(150);
   gleich("P16 Wechsel zum Schwesterprojekt, die Kennzahlen klappen dabei nicht um", [await p.evaluate(() => state.selection.projektId), await p.evaluate(() => state.ui.pdKpiOpen)], [42, kpi]);
-  await p.click(".tmx-back"); await p.waitForTimeout(150);
-  gleich("P17 «Alle Projekte» führt zurück, die Suche steht noch", [await route(), await p.inputValue("#tmx-pl-q"), (await liste()).ids], ["projekte", "beispielbank", [42, 41]]);
+  const zurZiel = () => p.evaluate(() => (document.getElementById("tmx-zur") || { title: "" }).title), zurueck = async () => { await p.click("#tmx-zur"); await p.waitForTimeout(200); };
+  gleich("P17 «Zurück» nennt sein Ziel und führt einen Schritt zurück: zum Projekt davor", [await zurZiel(), await (async () => { await zurueck(); return p.evaluate(() => state.selection.projektId); })(), await zurZiel()], ["Zurück zu: Führung im Wandel", 41, "Zurück zu: Projekte"]);
+  await zurueck();
+  gleich("P17a noch einmal «Zurück» führt zur Liste, die Suche steht noch", [await route(), await p.inputValue("#tmx-pl-q"), (await liste()).ids], ["projekte", "beispielbank", [42, 41]]);
   await p.fill("#tmx-pl-q", ""); await p.click('.tmx-ptab tr.click[data-pid="42"] td.firma'); await p.waitForTimeout(150);
   gleich("P18 der Firmenname in der Liste öffnet das Projekt, nicht die Firma", [await route(), await p.evaluate(() => state.selection.projektId), await p.evaluate(() => document.querySelectorAll(".tmx-ptab td.firma button").length)], ["projekt-detail", 42, 0]);
-  await p.evaluate(() => TMX.go("projekte")); await p.click('.tmx-leiste [data-action="new-projekt"]'); await p.waitForTimeout(100);
+  await p.evaluate(() => TMX.go("projekte")); await p.click('#tmx-kopf-r [data-action="new-projekt"]'); await p.waitForTimeout(100);
   ok("P19 «+ Neues Projekt» öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("projekt-form"))); await p.evaluate(() => ctrl.closeModal());
   // Sortieren mit einem Klick auf die Spalte
   const sortiere = async (name) => { await p.click('.tmx-ptab thead .tmx-sortb:has-text("' + name + '")'); await p.waitForTimeout(80); return [(await liste()).ids, await p.evaluate(() => (document.querySelector(".tmx-ptab th[aria-sort]") || { textContent: "" }).textContent.replace(/[↑↓]/, "") + " " + (document.querySelector(".tmx-ptab th[aria-sort]") || { getAttribute: () => "" }).getAttribute("aria-sort"))]; };
@@ -181,7 +185,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => TMX.close());
   await p.click('.tmx-krow.klick:has-text("Marco Frei") .tmx-av'); await p.waitForTimeout(100);
   ok("S3 ein Klick irgendwo auf die Zeile öffnet den Kontakt ebenfalls", await p.evaluate(() => (document.querySelector(".tmx-modal") || { getAttribute: () => "" }).getAttribute("aria-label") === "Kontakt"));
-  await p.click('.tmx-modal .tmx-klink:text-is("Beispielbank AG")'); await p.waitForTimeout(100);
+  await p.click("#tmx-k-firma"); await p.waitForTimeout(100);
   gleich("S4 der Firmenname im Kontakt führt zur Firma", [await route(), await p.evaluate(() => !!document.querySelector(".tmx-modal"))], ["firma-detail", false]);
   await p.click('.tmx-krow.klick:has-text("Marco Frei") .tmx-edit'); await p.waitForTimeout(100);
   gleich("S5 «Bearbeiten» in der Zeile öffnet direkt das Formular", await p.evaluate(() => document.querySelector(".tmx-modal-h b").textContent), "Kontakt bearbeiten");
@@ -201,11 +205,11 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("Q3 «Abrechnung erstellen» öffnet die bestehende Seite, angekreuzt ist das Bereite", [await route(), await p.evaluate(() => state.selection.projektId), await p.evaluate(() => [...document.querySelectorAll(".ae-e-cb")].map((c) => c.dataset.id + (c.checked ? " ja" : " nein"))), await p.evaluate(() => document.getElementById("ae-grand-total").textContent.trim()), await bereich()],
     ["abrechnung-erstellen", 41, ["15 ja", "1 ja", "6 ja", "10 nein", "19 nein"], "CHF 12'600.00", ["Abrechnung"]]);
   await p.evaluate(() => ctrl.aeSetTab("konzeption", 41)); await p.waitForTimeout(100);
-  gleich("Q4 «Zurück» nennt «Abzurechnen», auch nach einem Reiterwechsel", await p.evaluate(() => document.querySelector(".ae-back").textContent), "← Abzurechnen");
-  await p.click(".ae-back"); await p.waitForTimeout(150);
+  gleich("Q4 «Zurück» nennt «Abrechnung», auch nach einem Reiterwechsel; der alte Link ist weg", [await zurZiel(), await p.evaluate(() => { const a = document.querySelector(".ae-back"); return !a || getComputedStyle(a).display === "none"; })], ["Zurück zu: Abrechnung", true]);
+  await zurueck();
   gleich("Q5 «Zurück» führt wieder zu «Abzurechnen», nichts wurde gespeichert", [await route(), (await bereit()).length, (await logLen(p)) - nQ], ["abrechnen", 4, 0]);
   await p.evaluate(() => ctrl.openProjekt(41)); await p.click('[data-action="open-abrechnung"]'); await p.waitForTimeout(200);
-  gleich("Q6 aus dem Projekt bleibt die Seite wie bisher: nichts angekreuzt, zurück ins Projekt", [await route(), await p.evaluate(() => document.querySelectorAll(".ae-e-cb:checked").length), await p.evaluate(() => /Führung im Wandel/.test(document.querySelector(".ae-back").textContent))], ["abrechnung-erstellen", 0, true]);
+  gleich("Q6 aus dem Projekt bleibt die Seite wie bisher: nichts angekreuzt, zurück ins Projekt", [await route(), await p.evaluate(() => document.querySelectorAll(".ae-e-cb:checked").length), await zurZiel(), await p.evaluate(() => [...document.querySelectorAll("#tmx-sub .tmx-pfad > *:not(i)")].map((x) => x.textContent))], ["abrechnung-erstellen", 0, "Zurück zu: Führung im Wandel", ["Projekte", "Beispielbank AG", "Führung im Wandel", "Abrechnung erstellen"]]);
   await p.evaluate(() => ctrl.navigate("abrechnen")); await p.waitForTimeout(100);
   const letzte0 = await p.evaluate(() => document.querySelectorAll(".tmx-atab.letzte tbody tr").length);
   ok("Q7 «Zuletzt erstellt» zeigt bestehende Abrechnungen", letzte0 >= 1 && letzte0 <= 6, letzte0);
@@ -250,7 +254,9 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("C8 Kontakt wieder aktiv", (await feld(p, "CRMContacts", 202)).Archiviert, false);
 
   // Aktivität
-  await p.evaluate(() => ctrl.openFirma(7)); await p.click(".fd-hdr-top .tm-btn-primary");
+  await p.evaluate(() => ctrl.openFirma(7));
+  ok("D0 oben rechts auf der Firmenseite steht kein «+ Aktivität» mehr, der Knopf steht bei den Aktivitäten", await p.evaluate(() => { const k = document.querySelector(".fd-hdr") || document.querySelector(".fd-hdr-inner"); return !!k && !/\+ Aktivität/.test(k.textContent) && [...document.querySelectorAll(".fd-card .tmx-edit")].filter((b) => b.textContent.trim() === "+ Aktivität").length === 1; }));
+  await p.click('.fd-card:has(.fd-card-title:text-is("Aktivitäten")) .tmx-edit');
   await p.click("#tmx-form-ok"); ok("D1 Aktivität ohne Inhalt wird abgewiesen", /Notiz schreiben/.test(await formFehler(p)));
   await p.fill("#tmx-ak-text", "Prüfnotiz: Termin für Modul 4 gesucht."); await p.click("#tmx-form-ok"); ok("D2 Aktivität ohne Kontakt wird abgewiesen", /Kontakt wählen/.test(await formFehler(p)));
   await p.selectOption("#tmx-x-kontakt", "201"); await p.click('#tmx-ak-tags .tmx-chips button:has-text("Führung im Wandel")');
@@ -340,7 +346,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   // Kalender: Monat ist der Anfang, dazu Woche, Quartal und Jahr
   await p.evaluate(() => { TMX.cal.sel = null; TMX.cal.tag = null; TMX.cal.anchor = null; TMX.cal.mode = "monat"; TMX.go("planen"); }); await p.waitForTimeout(100);
   const MON = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], jetzt = new Date(), jj = jetzt.getFullYear(), mm = jetzt.getMonth();
-  const kal = () => p.evaluate(() => ({ titel: document.querySelector(".tmx-toolbar .tmx-title").textContent, meta: document.querySelector(".tmx-toolbar .tmx-meta").textContent, modi: [...document.querySelectorAll(".tmx-toggle button")].map((b) => b.textContent + (b.classList.contains("active") ? "*" : "")) }));
+  const kal = () => p.evaluate(() => ({ titel: document.getElementById("tmx-kopf-titel").textContent, meta: document.getElementById("tmx-kopf-k").textContent, modi: [...document.querySelectorAll(".tmx-toggle button")].map((b) => b.textContent + (b.classList.contains("active") ? "*" : "")) }));
   // Unabhängig gezählt aus den Daten der bestehenden App
   const tageSoll = (von, bis, person) => p.evaluate(([a, b, w]) => { const m = {}; state.enriched.einsaetze.forEach((e) => { const d = h.toDateInput(e.datum); if (["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus) || d < a || d > b) return;
     if (w && e.personLookupId !== w && e.coPersonLookupId !== w) return; m[d] = (m[d] || 0) + 1; }); const r = {}; Object.keys(m).sort().forEach((d) => { r[d] = m[d]; }); return r; }, [von, bis, person || 0]);
@@ -451,9 +457,9 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("H8 leere Kurstage heissen «offen», nicht null", [(await feld(p, "ProjekteTM", 42)).KurstageNeuTM, await p.evaluate(() => TMX.richtwert(42).v)], [undefined, null]);
   // Notizen im Projekt
   await p.evaluate(() => TMX.pdSet("notizen")); await p.waitForTimeout(80);
-  gleich("H9 Reiter «Notizen»: Bemerkung zum Projekt und Notizen zum Projekt", await p.evaluate(() => [...document.querySelectorAll(".tmx-tab .tmx-box-h b")].map((b) => b.textContent)), ["Bemerkung zum Projekt", "Notizen zu diesem Projekt"]);
+  gleich("H9 Reiter «Notizen»: «Notizen zum Projekt» und «Notizen aus CRM»", await p.evaluate(() => [...document.querySelectorAll(".tmx-tab .tmx-box-h b")].map((b) => b.textContent)), ["Notizen zum Projekt", "Notizen aus CRM"]);
   await p.click("#tmx-pn .tmx-box-h .tmx-btn.pri"); await p.waitForTimeout(100);
-  gleich("H10 «+ Notiz» öffnet das Formular für dieses Projekt", await p.evaluate(() => [document.querySelector(".tmx-modal-h b").textContent, /Beratungsgespräche 2027/.test(document.querySelector(".tmx-modal-h small").textContent), [...document.querySelectorAll("#tmx-ak-tags .tmx-chips button.on")].length]), ["Notiz zum Projekt erfassen", true, 1]);
+  gleich("H10 «+ Notiz» öffnet das Formular für dieses Projekt", await p.evaluate(() => [document.querySelector(".tmx-modal-h b").textContent, /Beratungsgespräche 2027/.test(document.querySelector(".tmx-modal-h small").textContent), [...document.querySelectorAll("#tmx-ak-tags .tmx-chips button.on")].length]), ["Notiz im CRM erfassen", true, 1]);
   await p.fill("#tmx-ak-text", "Projektnotiz aus der Prüfung."); await p.selectOption("#tmx-x-kontakt", "201"); await speichern(p);
   gleich("H11 die Notiz ist beim Kunden gespeichert, dem Projekt zugeordnet, und steht im Reiter", [(await letzter(p, "CRMHistory")).Notizen, (await letzter(p, "CRMHistory")).TMProjektIds, await p.evaluate(() => /Projektnotiz aus der Prüfung/.test(document.getElementById("tmx-pn").textContent))], ["Projektnotiz aus der Prüfung.", ";42;", true]);
   await p.evaluate(async () => { TM_DEMO.db.ProjekteTM.find((x) => String(x.id) === "42").fields.Bemerkungen = "Verrechnung quartalsweise.\nAnsprechperson: Frau Graf."; await ctrl.refresh(); TMX.pdNext = "notizen"; ctrl.openProjekt(42); }); await p.waitForTimeout(150);
@@ -491,7 +497,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const abNeu = await letzter(p, "AbrechnungenTM");
   gleich("J4 Abrechnung erstellen funktioniert wie bisher", [await anzahl(p, "AbrechnungenTM"), abNeu.ProjektLookupIdLookupId, (await feld(p, "EinsaetzeTM", 15)).Abrechnung, (await feld(p, "EinsaetzeTM", 15)).AbrechnungLookupID0LookupId, (await feld(p, "EinsaetzeTM", 12)).Abrechnung], [ab0 + 1, "41", "abgerechnet", String(abNeu.id), "offen"]);
   await p.evaluate(() => ctrl.navigate("abrechnen")); await p.waitForTimeout(150);
-  gleich("J5 danach steht bei diesem Projekt nur noch der Aufwand als bereit, die neue Abrechnung steht zuoberst", [(await bereit()).find((z) => z[1] === "Beispielbank AG · #2027-014"), await p.evaluate(() => document.querySelector(".tmx-atab.letzte tbody tr td").textContent)], [["Führung im Wandel", "Beispielbank AG · #2027-014", "CHF 1’800"], await p.evaluate(() => TMX.u.dmy(TMX.u.today()))]);
+  gleich("J5 danach steht bei diesem Projekt nur noch der Aufwand als bereit, die neue Abrechnung steht zuoberst", [(await bereit()).find((z) => z[1] === "Beispielbank AG · #2027-014"), await p.evaluate(() => document.querySelector(".tmx-atab.letzte tbody tr td .tmx-date").dataset.druck)], [["Führung im Wandel", "Beispielbank AG · #2027-014", "CHF 1’800"], await p.evaluate(() => TMX.u.wt(TMX.u.today()) + ", " + TMX.u.dmy(TMX.u.today()))]);
 
   // Stand-Dialog und Benutzermenü
   await p.evaluate(() => TMX.go("uebersicht")); await p.click("#tmx-me"); await p.click('#tmx-ich button:has-text("Stand der neuen Felder")'); await p.waitForTimeout(80);
@@ -618,12 +624,12 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   ok("L3 Kalender ohne Uhrzeit und ohne Zusage", await p.evaluate(() => { const d = document.querySelector(".tmx-detail"); return !d.querySelector(".tmx-time") && !/Zusage/.test(d.textContent) && /Besetzung/.test(d.textContent); }));
   await p.evaluate(() => ctrl.openProjekt(41));
   gleich("L4 die Reiter im Projekt sind dieselben wie mit den neuen Feldern", await p.evaluate(() => [...document.querySelectorAll(".pd-tabs-wrap .pd-tab")].map((b) => b.textContent.replace(/\s*\(\d+\)/, "").trim())), ["Überblick", "Einsätze", "Aufwand", "Plan & Aufgaben", "Notizen", "Stammdaten"]);
-  gleich("L5 Überblick: Plan aus den Einsätzen, Aufgaben und Notizen beim Kunden, kein Richtwert", await p.evaluate(() => [[...document.querySelectorAll(".tmx-ogrid .tmx-dcard-h b")].map((b) => b.firstChild.textContent.trim()), /Richtwert/.test(document.querySelector("#view-root").textContent), /\d von \d Einsätzen durchgeführt/.test(document.querySelector(".tmx-ogrid").textContent)]),
-    [["Nächste Einsätze", "Offene Aufgaben beim Kunden", "Projektplan", "Letzte Notiz beim Kunden"], false, true]);
+  gleich("L5 Überblick: Plan aus den Einsätzen, Aufgaben beim Kunden und Notizen aus CRM, kein Richtwert", await p.evaluate(() => [[...document.querySelectorAll(".tmx-ogrid .tmx-dcard-h b")].map((b) => b.firstChild.textContent.trim()), /Richtwert/.test(document.querySelector("#view-root").textContent), /\d von \d Einsätzen durchgeführt/.test(document.querySelector(".tmx-ogrid").textContent)]),
+    [["Nächste Einsätze", "Offene Aufgaben beim Kunden", "Projektplan", "Letzte Notiz aus CRM"], false, true]);
   await p.evaluate(() => TMX.pdSet("planauf")); await p.waitForTimeout(80);
   const planSoll = await p.evaluate(() => ({ e: state.enriched.einsaetze.filter((e) => e.projektLookupId === 41 && !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).length,
     a: TM_DEMO.db.CRMTasks.filter((t) => { const c = TM_DEMO.db.CRMContacts.find((k) => String(k.id) === String(t.fields.NameLookupId)); return c && String(c.fields.FirmaLookupId) === "7" && !["erledigt", "geschlossen"].includes(String(t.fields.Status || "").toLowerCase()); }).length }));
-  gleich("L5a «Plan & Aufgaben» ohne die Liste für den Plan: die Einsätze auf der Zeitachse, ein Hinweis, keine Knöpfe zum Erfassen", await p.evaluate(() => { const b = document.getElementById("tmx-pp"); return [b.querySelectorAll('.tmx-g-row[data-spur="Präsenz"] .tmx-g-e').length, b.querySelectorAll(".tmx-g-row[data-spur]").length, /PlanElementeTM/.test(b.querySelector(".tmx-fehlt").textContent), b.querySelectorAll(".tmx-box-h .tmx-btn").length, /Arbeitspaket|Gate/.test(b.querySelector(".tmx-legend").textContent)]; }), [planSoll.e, 1, true, 0, false]);
+  gleich("L5a «Plan & Aufgaben» ohne die Liste für den Plan: die Einsätze auf der Zeitachse, ein Hinweis, Knöpfe nur für Drucken und einen Einsatz", await p.evaluate(() => { const b = document.getElementById("tmx-pp"); return [b.querySelectorAll('.tmx-g-row[data-spur="Präsenz"] .tmx-g-e').length, b.querySelectorAll(".tmx-g-row[data-spur]").length, /PlanElementeTM/.test(b.querySelector(".tmx-fehlt").textContent), [...b.querySelectorAll(".tmx-box-h .tmx-btn")].map((x) => x.textContent.trim()), /Arbeitspaket|Gate/.test(b.querySelector(".tmx-legend").textContent)]; }), [planSoll.e, 1, true, ["Drucken / Export", "+ Einsatz"], false]);
   gleich("L5b ohne die Liste für Pendenzen: die offenen Aufgaben beim Kunden, mit Hinweis", await p.evaluate(() => { const b = document.getElementById("tmx-pa"); return [b.querySelector(".tmx-box-h b").textContent, b.querySelectorAll(".tmx-taskrow").length, /ProjektaufgabenTM/.test(b.querySelector(".tmx-fehlt").textContent), !!document.getElementById("tmx-a-titel")]; }), ["Aufgaben beim Kunden", planSoll.a, true, false]);
   ok("L5c es gibt in der Prüfung etwas zu sehen", planSoll.e > 0 && planSoll.a > 0, planSoll);
   await p.click("#tmx-pa .tmx-box-h .tmx-btn.pri"); await p.waitForTimeout(80);
@@ -631,9 +637,9 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.click("#tmx-pp .tmx-fehlt .tmx-btn"); await p.waitForTimeout(80);
   ok("L5e «Was fehlt genau?» öffnet den Stand der neuen Felder", await p.evaluate(() => (document.querySelector(".tmx-modal") || { getAttribute: () => "" }).getAttribute("aria-label") === "Stand der neuen Felder")); await p.evaluate(() => TMX.close());
   await p.evaluate(() => TMX.pdSet("notizen"));
-  ok("L6 Notizen im Projekt zeigen den ganzen Kunden und sagen das", await p.evaluate(() => { const b = document.getElementById("tmx-pn"); return b.querySelector(".tmx-box-h b").textContent === "Notizen beim Kunden" && /TMProjektIds/.test(b.querySelector(".tmx-fehlt").textContent) && b.querySelectorAll(".tmx-note").length === 4 && !!document.getElementById("tmx-pb"); }));
+  ok("L6 Notizen im Projekt zeigen den ganzen Kunden und sagen das", await p.evaluate(() => { const b = document.getElementById("tmx-pn"); return b.querySelector(".tmx-box-h b").textContent === "Notizen aus CRM" && /TMProjektIds/.test(b.querySelector(".tmx-fehlt").textContent) && b.querySelectorAll(".tmx-note").length === 4 && !!document.getElementById("tmx-pb"); }));
   n0 = await logLen(p);
-  await p.click('#tmx-pn .tmx-box-h .tmx-btn.pri'); ok("L7 Notizformular ohne Projektwahl", await p.evaluate(() => document.querySelector(".tmx-modal-h b").textContent === "Notiz zum Projekt erfassen" && !document.querySelector("#tmx-ak-tags .tmx-chips") && !!document.getElementById("tmx-ak-pb")));
+  await p.click('#tmx-pn .tmx-box-h .tmx-btn.pri'); ok("L7 Notizformular ohne Projektwahl", await p.evaluate(() => document.querySelector(".tmx-modal-h b").textContent === "Notiz im CRM erfassen" && !document.querySelector("#tmx-ak-tags .tmx-chips") && !!document.getElementById("tmx-ak-pb")));
   await p.fill("#tmx-ak-text", "Notiz ohne neue Felder."); await p.selectOption("#tmx-x-kontakt", "201"); await speichern(p);
   lg = await logAb(p, n0);
   gleich("L8 Aktivität gespeichert, ohne das neue Feld anzufassen", [(await letzter(p, "CRMHistory")).Notizen, lg.some((l) => "TMProjektIds" in (l.body.fields || l.body)), await formFehler(p)], ["Notiz ohne neue Felder.", false, ""]);
@@ -699,7 +705,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   p = await oeffne("");
   const leiste = () => p.evaluate(() => { const b = document.getElementById("tmx-fbar"), sicht = (e) => !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0; if (!b) return null;
     return { suche: sicht(b.querySelector("input[data-search-key]")), chips: [...b.querySelectorAll(".tmx-jahre button")].map((x) => x.textContent), seg: [...b.querySelectorAll(".tmx-seg button")].map((x) => x.textContent), wahl: [...b.querySelectorAll(".tmx-fwahl")].map((l) => l.querySelector("span").textContent + ":" + (l.querySelectorAll("option").length - 1)),
-      weg: !!b.querySelector(".tmx-fweg"), neu: (b.querySelector(".tmx-leiste-r") || { textContent: "" }).textContent.trim(), titel: (b.querySelector(".tmx-sub-l") || { textContent: "" }).textContent,
+      weg: !!b.querySelector(".tmx-fweg"), neu: (document.querySelector("#tmx-kopf-r .tmx-btn.pri") || { textContent: "" }).textContent.trim(), aus: (document.querySelector("#tmx-kopf-r #tmx-liste-aus") || { textContent: "" }).textContent.trim(), titel: (document.querySelector("#tmx-sub .tmx-sub-l") || { textContent: "" }).textContent, inKarte: !!b.closest(".ei-main, .kz-main, .abr-main, .fi-main"),
       spalte: [...document.querySelectorAll(".ei-sidebar, .kz-sidebar, .abr-sidebar, .fi-sidebar")].some(sicht), alt: [...document.querySelectorAll(".ei-title, .kz-title, .abr-title, .fi-title, .ei-mob-filter-btn, .kz-mob-filter-btn, .abr-mob-filter-btn, .fi-mob-chips")].some(sicht) }; });
   const zeilenN = (sel) => p.evaluate((q) => document.querySelectorAll(q).length, sel), EZ = 'tr[data-action="select-einsatz"]';
   await p.evaluate(() => ctrl.navigate("einsaetze")); await p.waitForTimeout(120);
@@ -720,7 +726,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
   await p.click(EZ + " >> nth=0"); await p.waitForTimeout(120);
   ok("FL6 ein Klick auf eine Zeile zeigt rechts die Einzelheiten, wie bisher", await p.evaluate(() => { const d = document.querySelector(".ei-detail"); return !!d && d.getBoundingClientRect().width > 200 && !!d.querySelector(".ei-dp-title"); })); await p.evaluate(() => TMX.deselect());
-  await p.click("#tmx-fbar .tmx-leiste-r"); await p.waitForTimeout(120);
+  await p.click("#tmx-kopf-r .tmx-btn.pri"); await p.waitForTimeout(120);
   ok("FL7 «+ Einsatz» in der Leiste öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("einsatz-form"))); await p.evaluate(() => ctrl.closeModal());
 
   await p.evaluate(() => ctrl.navigate("konzeption")); await p.waitForTimeout(120); l1 = await leiste();
@@ -731,16 +737,32 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
 
   await p.evaluate(() => ctrl.navigate("firmen")); await p.waitForTimeout(120); l1 = await leiste();
-  const fSoll = await p.evaluate(() => { const fs2 = state.data.firms; return { n: document.querySelectorAll('tr[data-action="fi-select"]').length, a: fs2.filter((f) => f.klassifizierung === "A-Kunde").length, kl: [...new Set(fs2.map((f) => f.klassifizierung).filter(Boolean))].sort() }; }), FZ = 'tr[data-action="fi-select"]';
-  gleich("FL10 Firmen: Titel, Suche und Filter in einer Zeile, keine Spalte links", [l1.spalte, l1.alt, l1.titel, l1.suche, l1.seg, l1.chips.slice(0, -1).sort(), l1.chips[l1.chips.length - 1], l1.neu], [false, false, "Firmen", true, ["Alle Firmen", "Tailormade-Projekte", "CRM-Aktivitäten/Aufgaben"], fSoll.kl, "Nur VIP", "+ Firma"]);
-  await p.click('#tmx-fbar .tmx-jahre button:text-is("A-Kunde")'); await p.waitForTimeout(120);
-  gleich("FL11 Firmen: ein Klick auf «A-Kunde» filtert, «Filter löschen» zeigt wieder alle", [await zeilenN(FZ), await p.evaluate(() => state.filters.firmen.klassifizierung), await (async () => { await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120); return zeilenN(FZ); })()], [fSoll.a, "A-Kunde", fSoll.n]);
-  await p.click('#tmx-fbar .tmx-jahre button:text-is("Nur VIP")'); await p.waitForTimeout(120);
-  ok("FL12 Firmen: «Nur VIP» zeigt nur VIP-Kunden und lässt sich mit einem zweiten Klick aufheben", await p.evaluate((n) => { const z = [...document.querySelectorAll('tr[data-action="fi-select"]')]; return z.length > 0 && z.length < n && z.every((t) => /VIP/.test(t.textContent)) && state.filters.firmen.vip === "ja"; }, fSoll.n) && await (async () => { await p.click('#tmx-fbar .tmx-jahre button:text-is("Nur VIP")'); await p.waitForTimeout(120); return (await zeilenN(FZ)) === fSoll.n; })());
-  await p.click('#tmx-fbar .tmx-seg button:text-is("Tailormade-Projekte")'); await p.waitForTimeout(120);
-  gleich("FL13 Firmen: «Tailormade-Projekte» zeigt die Firmen mit Projekt", [await zeilenN(FZ), await p.evaluate(() => document.querySelector("#tmx-fbar .tmx-seg button.active").textContent)], [await p.evaluate(() => new Set(state.enriched.projekte.filter((x) => x.firmaLookupId).map((x) => x.firmaLookupId)).size), "Tailormade-Projekte"]);
-  await p.click('#tmx-fbar .tmx-seg button:text-is("Alle Firmen")'); await p.waitForTimeout(120);
-  await p.click(FZ + " >> nth=0"); await p.waitForTimeout(150);
+  // Firmen: von Haus aus nur Kunden. Firmen ohne Kategorie zählen als Kunden, damit keine verschwindet.
+  const FZ = 'tr[data-action="fi-select"]', FS = FZ + ":not([hidden])";
+  const fSoll = await p.evaluate(() => { const fs2 = state.data.firms, k = (f) => (state.raw.firms.find((r) => Number(r.id) === f.id) || {}).Kategorie || "";
+    return { n: fs2.length, kunden: fs2.filter((f) => !k(f) || k(f) === "Kunde").map((f) => f.title).sort(), lief: fs2.filter((f) => k(f) === "Lieferant").map((f) => f.title).sort(), uebrige: fs2.filter((f) => k(f) === "Übrige").map((f) => f.title).sort(), ohne: fs2.filter((f) => !k(f)).length,
+      mitProjekt: fs2.filter((f) => (!k(f) || k(f) === "Kunde") && state.enriched.projekte.some((x) => x.firmaLookupId === f.id)).length }; });
+  const fNamen = () => p.evaluate((q) => [...document.querySelectorAll(q)].map((z) => state.data.firms.find((f) => f.id === Number(z.dataset.id)).title).sort(), FS), fMeta = () => p.evaluate(() => document.querySelector(".fi-meta").textContent.replace(/\s+/g, " ").trim());
+  gleich("FL10 Firmen: Titel, Suche und Filter in einer Zeile, keine Spalte links; die Filter A/B/C, Akquisition und VIP sind weg", [l1.spalte, l1.alt, l1.titel, l1.suche, l1.seg, l1.chips, l1.wahl.map((w) => w.split(":")[0]), l1.neu, l1.aus, await p.evaluate(() => /A-Kunde|B-Kunde|Nur VIP|Akquisition/.test(document.getElementById("tmx-fbar").textContent))],
+    [false, false, "Firmen", true, ["Kunden", "Lieferanten", "Übrige", "Alle"], [], ["Anzeigen"], "+ Firma", "Drucken / Export", false]);
+  gleich("FL11 Firmen: beim Öffnen stehen nur die Kunden in der Liste, die Zeile darüber nennt die ausgeblendeten", [await fNamen(), await fMeta(), await p.evaluate(() => document.querySelector("#tmx-fi-wahl button.active").textContent)],
+    [fSoll.kunden, fSoll.kunden.length + " Kunden · " + (fSoll.n - fSoll.kunden.length) + " weitere Firmen sind ausgeblendet Alle zeigen", "Kunden"]);
+  ok("FL11a in der Prüfung gibt es Kunden, einen Lieferanten, Übrige und eine Firma ohne Kategorie", fSoll.kunden.length >= 4 && fSoll.lief.length >= 1 && fSoll.uebrige.length >= 1 && fSoll.ohne >= 1, fSoll);
+  await p.click('#tmx-fi-wahl button:text-is("Lieferanten")'); await p.waitForTimeout(120); const fLief = await fNamen();
+  await p.click('#tmx-fi-wahl button:text-is("Übrige")'); await p.waitForTimeout(120); const fUeb = await fNamen();
+  await p.click('#tmx-fi-wahl button:text-is("Alle")'); await p.waitForTimeout(120);
+  gleich("FL12 Firmen: «Lieferanten», «Übrige» und «Alle» zeigen je ihre Firmen", [fLief, fUeb, (await fNamen()).length, await fMeta()], [fSoll.lief, fSoll.uebrige, fSoll.n, fSoll.n + " Firmen"]);
+  await p.click('#tmx-fi-wahl button:text-is("Kunden")'); await p.waitForTimeout(120); await p.click(".tmx-fi-weg button"); await p.waitForTimeout(120);
+  gleich("FL12a «Alle zeigen» in der Zeile über der Liste zeigt alle Firmen", [(await fNamen()).length, await p.evaluate(() => document.querySelector("#tmx-fi-wahl button.active").textContent)], [fSoll.n, "Alle"]);
+  await p.click('#tmx-fi-wahl button:text-is("Kunden")'); await p.waitForTimeout(120);
+  await p.click('.fi-main thead th:has-text("Segment")'); await p.waitForTimeout(120);
+  gleich("FL12b nach Segment lässt sich weiter über die Spalte ordnen: gleiche Segmente stehen beisammen", await p.evaluate((q) => { const r = [...document.querySelectorAll(q)].map((z) => (z.querySelector(".fi-td-seg") || { textContent: "" }).textContent.trim());
+    return [state.ui.fiSort.col, document.querySelector(".fi-main thead th.fi-td-seg").classList.contains("fi-th-active"), r.every((v, i) => i === 0 || v === r[i - 1] || r.indexOf(v) === i), new Set(r).size >= 3]; }, FS), ["seg", true, true, true]);
+  await p.click('.fi-main thead th:has-text("Firma")'); await p.waitForTimeout(120);
+  await p.selectOption('#tmx-fbar select[data-fwahl="anzeigen"]', { label: "Tailormade-Projekte" }); await p.waitForTimeout(120);
+  gleich("FL13 Firmen: «Anzeigen: Tailormade-Projekte» zeigt die Kunden mit Projekt", [(await fNamen()).length, await p.evaluate(() => document.querySelector('#tmx-fbar select[data-fwahl="anzeigen"]').closest(".tmx-fwahl").classList.contains("on"))], [fSoll.mitProjekt, true]);
+  await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
+  await p.click(FS + " >> nth=0"); await p.waitForTimeout(150);
   gleich("FL14 ein Klick auf eine Firma öffnet weiterhin direkt die Firmenseite", await p.evaluate(() => state.filters.route), "firma-detail");
 
   await p.evaluate(() => ctrl.navigate("abrechnungen")); await p.waitForTimeout(120); l1 = await leiste();
@@ -753,9 +775,9 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   // Ein Raster: Der Inhalt jeder Seite beginnt bündig mit dem Seitentitel und reicht bis zum rechten Rand
   const kante = (sel) => p.evaluate((q) => { const e = [...document.querySelectorAll(q)].find((x) => x.getBoundingClientRect().width > 0); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }, sel);
   const raster = [];
-  for (const [name, fn, titel, inhalt] of [["Übersicht", () => TMX.go("uebersicht"), ".tmx-dash-h", ".tmx-start .tmx-dgrid"], ["Firmen", () => ctrl.navigate("firmen"), "#tmx-fbar .tmx-sub-l", ".fi-main"], ["Firmenseite", () => ctrl.openFirma(7), ".fd-back", ".fd-next-banner"],
+  for (const [name, fn, titel, inhalt] of [["Übersicht", () => TMX.go("uebersicht"), ".tmx-dash-h", ".tmx-start .tmx-dgrid"], ["Firmen", () => ctrl.navigate("firmen"), "#tmx-sub .tmx-sub-l", ".fi-main"], ["Firmenseite", () => ctrl.openFirma(7), "#tmx-zur", ".fd-next-banner"],
     ["Alle Projekte", () => ctrl.navigate("projekte"), "#tmx-sub .tmx-sub-l", ".tmx-plkarte"], ["Einsätze", () => ctrl.navigate("einsaetze"), "#tmx-sub .tmx-sub-l", ".ei-main"], ["Aufwand", () => ctrl.navigate("konzeption"), "#tmx-sub .tmx-sub-l", ".kz-main"],
-    ["Auswertung", () => ctrl.navigate("auswertung"), "#tmx-sub .tmx-sub-l", ".tmx-umsatz"], ["Projekt", () => ctrl.openProjekt(41), ".tmx-back", ".tmx-ogrid"], ["Kalender", () => TMX.go("planen"), ".tmx-main", ".tmx-main"],
+    ["Auswertung", () => ctrl.navigate("auswertung"), "#tmx-sub .tmx-sub-l", ".tmx-umsatz"], ["Projekt", () => ctrl.openProjekt(41), "#tmx-zur", ".tmx-ogrid"], ["Kalender", () => TMX.go("planen"), "#tmx-sub .tmx-sub-l", ".tmx-main"],
     ["Abzurechnen", () => ctrl.navigate("abrechnen"), "#tmx-sub .tmx-sub-l", ".tmx-dash-in > *"], ["Erstellt", () => ctrl.navigate("abrechnungen"), "#tmx-sub .tmx-sub-l", ".abr-main"]]) {
     await p.evaluate(fn); await p.waitForTimeout(150); const t = await kante(titel), c = await kante(inhalt);
     if (!t || !c || t[0] !== 110 || c[0] !== 110 || c[1] !== 1418) raster.push(name + " " + JSON.stringify([t, c])); }
@@ -774,7 +796,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const planLage = () => p.evaluate(() => { const g = document.querySelector(".tmx-gantt"), r = (e) => e.getBoundingClientRect(), mx = (e) => { const b = r(e); return b.left + b.width / 2; }, t = TMX.u.today(), heute = g.querySelector(".tmx-g-netz .heute"), hx = mx(heute), jetzt = r(g.querySelector(".tmx-g-ax .jetzt"));
     const ps = [...g.querySelectorAll(".tmx-g-e, .tmx-g-s")].map(r), ax = [...g.querySelectorAll(".tmx-g-ax span")].map((x) => r(x).width), gr = r(g), lw = r(g.querySelector(".tmx-g-l")).width;
     return { ueberdeckt: ps.some((a, i) => ps.some((b, k) => k > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)),
-      lage: hx >= jetzt.left && hx <= jetzt.right && [...g.querySelectorAll(".tmx-g-e")].every((b) => { const d = /'(\d{4}-\d\d-\d\d)'/.exec(b.getAttribute("onclick"))[1]; return d === t ? Math.abs(mx(b) - hx) < 3 : d < t ? mx(b) < hx : mx(b) > hx; }),
+      lage: hx >= jetzt.left && hx <= jetzt.right && [...g.querySelectorAll(".tmx-g-e")].every((b) => { const d = b.dataset.d; return d === t ? Math.abs(mx(b) - hx) < 3 : d < t ? mx(b) < hx : mx(b) > hx; }),
       monate: ax.length, schmal: Math.round(Math.min(...ax)), hoehe: Math.round(gr.height), schiebbar: g.scrollWidth > g.clientWidth + 50, heuteSichtbar: r(heute).left > gr.left + lw && r(heute).right < gr.right, passt: g.scrollWidth <= g.clientWidth + 1 }; });
   let pl = await planLage();
   gleich("PL2 kurzes Projekt: nichts überdeckt sich, die Lage auf der Achse stimmt, die Achse passt ohne Schieben in die Karte", [pl.ueberdeckt, pl.lage, pl.passt, pl.monate >= 4, pl.heuteSichtbar], [false, true, true, true, true]);
@@ -797,7 +819,9 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => { document.querySelector(".tmx-gantt").scrollLeft = 333; }); await p.waitForTimeout(120); await p.evaluate(() => ctrl.render()); await p.waitForTimeout(120);
   gleich("PL7 wer die Achse geschoben hat, bleibt nach dem Neuzeichnen an derselben Stelle", await p.evaluate(() => document.querySelector(".tmx-gantt").scrollLeft), 333);
   await p.evaluate(() => document.querySelector(".tmx-g-e").click()); await p.waitForTimeout(150);
-  gleich("PL8 ein Klick auf einen Einsatz führt in den Kalender, mit seinen Einzelheiten", [await p.evaluate(() => state.filters.route), await p.evaluate(() => !!document.querySelector(".tmx-detail .tmx-dp-title"))], ["planen", true]);
+  gleich("PL8 ein Klick auf einen Einsatz öffnet seine Einzelheiten im Plan, die Seite bleibt stehen", [await p.evaluate(() => state.filters.route), await p.evaluate(() => !!document.querySelector(".tmx-modal.tmx-einsatz .tmx-dp-title")), await p.evaluate(() => /^Einsatz vom /.test(document.querySelector(".tmx-einsatz .tmx-modal-h b").textContent))], ["projekt-detail", true, true]);
+  await p.click('.tmx-einsatz .tmx-modal-f button:text-is("Im Kalender zeigen")'); await p.waitForTimeout(150);
+  gleich("PL8a «Im Kalender zeigen» führt in den Kalender, mit seinen Einzelheiten", [await p.evaluate(() => state.filters.route), await p.evaluate(() => !!document.querySelector(".tmx-detail .tmx-dp-title")), await p.evaluate(() => !!document.querySelector(".tmx-einsatz"))], ["planen", true, false]);
   gleich("G-Ende keine Fehler in der Konsole", p.fehler, []);
   await p.close();
   // Dasselbe grosse Projekt auf dem Telefon: die Seite bleibt in der Breite, nur die Achse lässt sich schieben
@@ -812,6 +836,171 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
       return [document.documentElement.scrollWidth <= window.innerWidth + 1, fr.top >= s.bottom, fr.height < 60, [...document.querySelectorAll(".ei-mob-filter-btn, .kz-mob-filter-btn, .abr-mob-filter-btn, .fi-mob-filter-btn, .fi-mob-chips, .ei-sidebar, .kz-sidebar, .abr-sidebar, .fi-sidebar")].some(sicht)]; }), [true, true, true, false]); }
   gleich("G-Ende Telefon: keine Fehler in der Konsole", p.fehler, []);
   await p.close();
+  }
+
+  // ═══ H. Bedienung nach dem vierten Klicktest: Weg zurück, Kontakt, Einsatz im Plan, Drucken und Export ═════
+  console.log("H. Weg zurück, Kontakt, Einsatz im Plan, Drucken und Export");
+  { // eigener Block
+  p = await oeffne("");
+  const warte = () => p.waitForTimeout(220), route = () => p.evaluate(() => state.filters.route);
+  const ort = () => p.evaluate(() => [state.filters.route, state.filters.route === "firma-detail" ? state.selection.firmaId : state.selection.projektId]);
+  const zurZiel = () => p.evaluate(() => (document.getElementById("tmx-zur") || { title: "" }).title), pfadT = () => p.evaluate(() => [...document.querySelectorAll("#tmx-sub .tmx-pfad > *:not(i)")].map((x) => x.textContent));
+  // Weg: Übersicht → Firmen → Beispielbank → Projekt → Schwesterprojekt, und Schritt für Schritt zurück
+  await p.evaluate(() => ctrl.navigate("firmen")); await warte();
+  gleich("W1 Listen zeigen keinen «Zurück»-Knopf, die alten «Zurück»-Links sind weg", [await p.evaluate(() => !!document.getElementById("tmx-zur")), await p.evaluate(() => !!document.querySelector(".tmx-back"))], [false, false]);
+  await p.click('tr.fi-tbl-row[data-id="7"] td >> nth=0'); await warte();
+  gleich("W2 Firmenseite: «Zurück» als Knopf oben links mit seinem Ziel, daneben der Pfad", [await zurZiel(), await pfadT(), await p.evaluate(() => { const b = document.getElementById("tmx-zur").getBoundingClientRect(), a = document.querySelector(".fd-back"); return b.width >= 80 && b.height >= 34 && b.top < 70 && (!a || getComputedStyle(a).display === "none"); })], ["Zurück zu: Firmen", ["Firmen", "Beispielbank AG"], true]);
+  await p.evaluate(() => ctrl.openProjekt(41)); await warte();
+  gleich("W3 Projekt aus der Firma geöffnet: «Zurück» nennt die Firma, der Pfad nennt Projekte, Firma, Projekt", [await zurZiel(), await pfadT()], ["Zurück zu: Beispielbank AG", ["Projekte", "Beispielbank AG", "Führung im Wandel"]]);
+  await p.evaluate(() => TMX.pdSet("planauf")); await warte(); await p.click(".tmx-geschw .tmx-ptag"); await warte();
+  gleich("W4 weiter zum Schwesterprojekt", [await ort(), await zurZiel()], [["projekt-detail", 42], "Zurück zu: Führung im Wandel"]);
+  await p.click("#tmx-zur"); await warte();
+  gleich("W5 «Zurück» öffnet das Projekt davor im Reiter, in dem man es verlassen hat", [await ort(), await p.evaluate(() => TMX.pdTab), await p.evaluate(() => !!document.getElementById("tmx-pp"))], [["projekt-detail", 41], "planauf", true]);
+  await p.evaluate(() => history.back()); await warte();
+  gleich("W6 die Zurück-Taste des Browsers geht denselben Weg: zur Firma", await ort(), ["firma-detail", 7]);
+  await p.evaluate(() => history.forward()); await warte();
+  gleich("W7 «Vorwärts» führt wieder zum Projekt", [await ort(), await zurZiel()], [["projekt-detail", 41], "Zurück zu: Beispielbank AG"]);
+  await p.evaluate(() => TMX.aktOpen({ firmaId: 7 })); await warte(); await p.evaluate(() => history.back()); await warte();
+  gleich("W8 mit offenem Formular schliesst die Zurück-Taste zuerst das Formular, die Seite bleibt", [await p.evaluate(() => !!document.querySelector(".tmx-modal")), await ort(), await zurZiel()], [false, ["projekt-detail", 41], "Zurück zu: Beispielbank AG"]);
+  await p.click("#tmx-zur"); await warte();
+  gleich("W9 danach führt «Zurück» normal weiter zur Firma", await ort(), ["firma-detail", 7]);
+  await p.click('#tmx-sub .tmx-pfad button:text-is("Firmen")'); await warte();
+  gleich("W10 ein Klick im Pfad führt direkt zur Liste", await route(), "firmen");
+  await p.evaluate(() => { TMX.go("uebersicht"); ctrl.openProjekt(42); }); await warte();
+  gleich("W11 aus der Übersicht geöffnet: «Zurück» führt zur Übersicht", [await zurZiel(), await (async () => { await p.click("#tmx-zur"); await warte(); return route(); })()], ["Zurück zu: Übersicht", "uebersicht"]);
+  await p.evaluate(() => { TMX.go("planen"); ctrl.openProjekt(41); }); await warte();
+  gleich("W12 aus dem Kalender geöffnet: «Zurück» führt in den Kalender", [await zurZiel(), await (async () => { await p.click("#tmx-zur"); await warte(); return route(); })()], ["Zurück zu: Kalender", "planen"]);
+
+  // Kontakt-Ansicht: Angaben in Blöcken, die Adresse der Firma dabei
+  const kSoll = await p.evaluate(() => { const c = state.data.contacts.find((x) => x.id === 201), f = state.data.firms.find((x) => x.id === 7); return { name: c.vorname + " " + c.nachname, mail: c.email1, tel: c.direktwahl, adr: [f.title, f.adresse, f.plz + " " + f.ort, f.land] }; });
+  await p.evaluate(() => { ctrl.openFirma(7); TMX.kontaktShow(201); }); await warte();
+  gleich("K1 Kontakt: Name, Schnellwege zu E-Mail und Telefon, die Blöcke «Erreichbar», «Zur Person» und «Adresse»", await p.evaluate(() => { const m = document.querySelector(".tmx-kontakt"); return [m.querySelector(".tmx-modal-h b").textContent.trim(), [...m.querySelectorAll(".tmx-kweg")].map((a) => a.textContent.trim() + "|" + a.getAttribute("href")), [...m.querySelectorAll(".tmx-kblock h4")].map((x) => x.textContent)]; }),
+    [kSoll.name, ["E-Mail schreiben|mailto:" + kSoll.mail, "Direktwahl anrufen|tel:" + kSoll.tel.replace(/[^\d+]/g, "")], ["Erreichbar", "Zur Person", "Adresse"]]);
+  gleich("K2 die Adresse der Firma steht beim Kontakt", await p.evaluate(() => [...document.querySelectorAll("#tmx-k-adr > *")].map((x) => x.textContent)), kSoll.adr);
+  ok("K3 Bezeichnung und Wert stehen nebeneinander, nicht an den Rändern; die Blöcke stehen in zwei Spalten", await p.evaluate(() => { const m = document.querySelector(".tmx-kontakt"), r = (e) => e.getBoundingClientRect(), dts = [...m.querySelectorAll(".tmx-kblock dt")];
+    const nah = dts.length >= 5 && dts.every((dt) => { const dd = dt.nextElementSibling; return dd && r(dd).left - r(dt).right < 70 && Math.abs(r(dd).top - r(dt).top) < 8; }), bl = [...m.querySelectorAll(".tmx-kblock")];
+    return nah && r(bl[2]).left > r(bl[0]).right - 1 && Math.abs(r(bl[2]).top - r(bl[0]).top) < 4; }));
+  await p.click("#tmx-k-adr .tmx-klink"); await warte();
+  gleich("K4 der Firmenname in der Adresse führt zur Firma", [await ort(), await p.evaluate(() => !!document.querySelector(".tmx-modal"))], [["firma-detail", 7], false]);
+  await p.evaluate(() => { const f = state.data.firms.find((x) => x.id === 8); f.adresse = f.plz = f.ort = f.land = ""; TMX.kontaktShow(203); }); await warte();
+  gleich("K5 Firma ohne Adresse: der Kontakt sagt das und bietet an, sie bei der Firma zu erfassen", await p.evaluate(() => { const a = document.getElementById("tmx-k-adr"), b = document.querySelector(".tmx-kontakt .tmx-kblock .tmx-btn.link"); return [/noch keine Adresse erfasst/.test(a.textContent), b ? b.textContent : ""]; }), [true, "Adresse bei der Firma erfassen"]);
+  await p.click(".tmx-kontakt .tmx-kblock .tmx-btn.link"); await warte();
+  gleich("K6 der Knopf öffnet das Formular der Firma", await p.evaluate(() => [document.querySelector(".tmx-modal-h b").textContent, document.getElementById("tmx-fi-name").value]), ["Firma bearbeiten", "Muster Versicherung AG"]); await p.evaluate(() => TMX.close());
+  await p.evaluate(() => { state.data.firms.find((x) => x.id === 9).title = "Privatpersonen"; state.raw.contacts.find((x) => Number(x.id) === 204).Kommentar = "Seeweg 4, 9320 Arbon"; TMX.kontaktShow(204); }); await warte();
+  gleich("K7 «Privatpersonen»: keine Firmenadresse, der Kommentar steht als «Adresse und Notizen»", await p.evaluate(() => { const m = document.querySelector(".tmx-kontakt"); return [!!document.getElementById("tmx-k-adr"), [...m.querySelectorAll(".tmx-kblock h4")].map((x) => x.textContent).includes("Adresse und Notizen"), (m.querySelector(".tmx-ktext") || {}).textContent]; }), [false, true, "Seeweg 4, 9320 Arbon"]);
+  await p.evaluate(() => TMX.close()); gleich("H-Weg keine Fehler in der Konsole", p.fehler, []); await p.close();
+
+  // Einsatz im Projektplan: ansehen und ändern, ohne den Plan zu verlassen
+  p = await oeffne("");
+  const e12 = await p.evaluate(() => { const x = TMX.u.einsaetze().find((y) => y.id === 12); return { d: x.d, titel: "Einsatz vom " + TMX.u.wt(x.d) + ", " + TMX.u.dmy(x.d) }; });
+  await p.evaluate(() => { TMX.pdNext = "planauf"; ctrl.openProjekt(41); }); await warte();
+  gleich("EP1 Plan: oben rechts Drucken / Export, Muster, «+ Schritt» und «+ Einsatz»; darunter der Hinweis zum Anklicken", [await p.evaluate(() => [...document.querySelectorAll("#tmx-pp .tmx-box-h .tmx-btn")].map((b) => b.textContent.trim())), await p.evaluate(() => /öffnet seine Einzelheiten/.test((document.querySelector("#tmx-pp .tmx-g-tipp") || {}).textContent || ""))], [["Drucken / Export", "Muster übernehmen", "+ Schritt", "+ Einsatz"], true]);
+  await p.click('#tmx-pp .tmx-g-e[data-d="' + e12.d + '"]'); await warte();
+  gleich("EP2 ein Klick auf einen Einsatz öffnet seine Einzelheiten über dem Plan", [await route(), await p.evaluate(() => (document.querySelector(".tmx-einsatz .tmx-modal-h b") || {}).textContent), await p.evaluate(() => /Referent noch offen/.test(document.querySelector(".tmx-einsatz").textContent)), await p.evaluate(() => !!document.getElementById("tmx-pp"))], ["projekt-detail", e12.titel, true, true]);
+  let nE = await logLen(p); await p.click('.tmx-einsatz .tmx-openbox .tmx-btn:has-text("Sara Vogt")'); await ruhe(p); await warte();
+  gleich("EP3 im Fenster zugeteilt: gespeichert, das Fenster zeigt den neuen Stand, der Plan dahinter auch", [(await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, (await logLen(p)) > nE, await p.evaluate(() => { const m = document.querySelector(".tmx-einsatz"); return !!m && /Sara Vogt/.test(m.textContent) && !m.querySelector(".tmx-openbox"); }), await p.evaluate((d) => document.querySelector('#tmx-pp .tmx-g-e[data-d="' + d + '"]').classList.contains("open"), e12.d)], ["103", true, true, false]);
+  await p.click('.tmx-einsatz .tmx-btn.blue:has-text("Zusage bestätigen")'); await ruhe(p); await warte();
+  gleich("EP4 Zusage im Fenster bestätigt", [(await feld(p, "EinsaetzeTM", 12)).ZusageLeadTM, await p.evaluate(() => /zurücksetzen/.test(document.querySelector(".tmx-einsatz .tmx-btn.blue").textContent))], [true, true]);
+  await p.fill(".tmx-einsatz .tmx-time input >> nth=0", "09:15"); await p.locator(".tmx-einsatz .tmx-time input").first().blur(); await p.waitForTimeout(60); await ruhe(p); await warte();
+  gleich("EP5 Uhrzeit im Fenster gesetzt", [(await feld(p, "EinsaetzeTM", 12)).BeginnTM, await p.evaluate(() => document.querySelector(".tmx-einsatz .tmx-time input").value)], ["09:15", "09:15"]);
+  await p.click("#tmx-e-bearb"); await warte();
+  gleich("EP6 «Bearbeiten» öffnet das bestehende Formular mit diesem Einsatz", await p.evaluate(() => { const f = document.getElementById("einsatz-form"); return [!!f, f ? f.querySelector('[name="projektLookupId"]').value : ""]; }), [true, "41"]); await p.evaluate(() => ctrl.closeModal()); await warte();
+  await p.click('#tmx-pp .tmx-g-e[data-d="' + e12.d + '"]'); await warte(); await p.click('.tmx-einsatz .tmx-btn.link:has-text("entfernen")'); await ruhe(p); await warte();
+  gleich("EP7 Zuteilung im Fenster wieder entfernt: der Einsatz ist wieder offen", [(await feld(p, "EinsaetzeTM", 12)).PersonLookupId0LookupId, await p.evaluate(() => !!document.querySelector(".tmx-einsatz .tmx-openbox"))], [undefined, true]);
+  await p.keyboard.press("Escape"); await warte();
+  gleich("EP8 «Esc» schliesst das Fenster, der Plan steht noch", [await p.evaluate(() => !!document.querySelector(".tmx-einsatz")), await p.evaluate(() => !!document.getElementById("tmx-pp")), await route()], [false, true, "projekt-detail"]);
+  await p.click("#tmx-plan-neu"); await warte();
+  gleich("EP9 «+ Einsatz» im Plan öffnet das bestehende Formular für dieses Projekt", await p.evaluate(() => { const f = document.getElementById("einsatz-form"); return [!!f, f ? f.querySelector('[name="projektLookupId"]').value : ""]; }), [true, "41"]); await p.evaluate(() => ctrl.closeModal());
+  await p.evaluate(() => TMX.pdSet("ueberblick")); await warte(); await p.click(".tmx-ogrid .tmx-drow >> nth=0"); await warte();
+  gleich("EP10 auch im Überblick öffnet ein Klick auf einen nächsten Einsatz seine Einzelheiten", [await route(), await p.evaluate(() => !!document.querySelector(".tmx-einsatz .tmx-dp-title"))], ["projekt-detail", true]); await p.evaluate(() => TMX.close());
+  gleich("H-Plan keine Fehler in der Konsole", p.fehler, []); await p.close();
+  // Mit Schreibsperre: ansehen ja, ändern nein
+  p = await oeffne("?nurlesen=1"); const vorS = await p.evaluate(() => JSON.stringify(TM_DEMO.db));
+  await p.evaluate(() => { TMX.pdNext = "planauf"; ctrl.openProjekt(41); }); await warte(); await p.click('#tmx-pp .tmx-g-e[data-d="' + e12.d + '"]'); await warte();
+  await p.click('.tmx-einsatz .tmx-openbox .tmx-btn:has-text("Sara Vogt")'); await p.waitForTimeout(400);
+  gleich("EP11 Schreibsperre: das Fenster öffnet, die Zuteilung wird abgewiesen, nichts ist geändert", [await p.evaluate(() => !!document.querySelector(".tmx-einsatz")), /gesperrt/.test(await meldung(p)), (await p.evaluate(() => JSON.stringify(TM_DEMO.db))) === vorS], [true, true, true]);
+  await p.close();
+
+  // Drucken und Export, so wie im Pilot: der Druckdialog wird hier nur gezählt, Dateien werden wirklich erzeugt und gelesen
+  const lies = async (klick) => { const [dl] = await Promise.all([p.waitForEvent("download"), klick()]); return { name: dl.suggestedFilename(), text: fs.readFileSync(await dl.path(), "utf8") }; };
+  const blatt = () => p.evaluate(() => { const b = document.getElementById("tmx-druck"); if (!b) return null; const stil = document.getElementById("tmx-druck-seite");
+    return { titel: b.querySelector(".tmx-druck-kopf h1").textContent, unter: (b.querySelector(".tmx-druck-kopf p") || { textContent: "" }).textContent, quer: /landscape/.test(stil ? stil.textContent : ""), zeilen: [...b.querySelectorAll(".tmx-dtab")].map((t) => t.querySelectorAll("tbody tr").length), los: !!document.getElementById("tmx-druck-los"), druckt: document.body.classList.contains("tmx-druckt"), klickbar: b.querySelectorAll(".tmx-druck-blatt [onclick]").length }; });
+  p = await oeffne("?ausgabe=an", 1440, 900, { init: () => { window.__druck = 0; window.print = () => { window.__druck++; }; } });
+  const nLog = await logLen(p);
+  await p.evaluate(() => TMX.go("planen")); await warte();
+  const cSoll = await p.evaluate(() => { const m = TMX.u.today().slice(0, 7), es = state.enriched.einsaetze.filter((e) => h.toDateInput(e.datum).slice(0, 7) === m && !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)); return { n: es.length, ids: es.map((e) => e.id).sort((a, b) => a - b) }; });
+  await p.click("#tmx-cal-aus"); await warte();
+  gleich("DR1 Kalender: «Drucken / Export» bietet Drucken, Excel-Liste und Outlook-Termine", await p.evaluate(() => [...document.querySelectorAll("#tmx-aus [role=menuitem] b")].map((b) => b.textContent)), ["Drucken", "Excel-Liste", "Outlook-Termine (.ics)"]);
+  await p.click('#tmx-aus [role=menuitem]:has-text("Drucken")'); await p.waitForTimeout(450); let bl = await blatt();
+  gleich("DR2 Kalender drucken: Blatt im Querformat mit Monat, Kalender und der Liste aller Einsätze des Monats; der Druckdialog öffnet einmal", [/^Kalender \S+ \d{4}$/.test(bl.titel), bl.quer, bl.zeilen, bl.druckt, bl.klickbar, await p.evaluate(() => window.__druck), await p.evaluate(() => document.querySelectorAll("#tmx-druck .tmx-druck-cal .tmx-mg .tmx-ev").length > 0), await p.evaluate(() => !document.getElementById("tmx-aus"))], [true, true, [cSoll.n], true, 0, 1, true, true]);
+  ok("DR2a es gibt in der Prüfung Einsätze im laufenden Monat", cSoll.n >= 5, cSoll.n);
+  await p.evaluate(() => window.dispatchEvent(new Event("afterprint"))); await warte();
+  gleich("DR3 nach dem Drucken schliesst die Druckansicht von selbst", [await blatt(), await p.evaluate(() => document.body.classList.contains("tmx-druckt")), await route()], [null, false, "planen"]);
+  for (const [modus, kl] of [["woche", ".tmx-week"], ["quartal", ".tmx-mks.quartal"], ["jahr", ".tmx-mks.jahr"]]) { await p.evaluate((m) => { TMX.calMode(m); TMX.calDruck(); }, modus); await p.waitForTimeout(300);
+    ok("DR4 Kalender drucken in der Ansicht «" + modus + "»: das Blatt zeigt diese Ansicht", await p.evaluate((q) => { const b = document.querySelector("#tmx-druck .tmx-druck-cal"); return !!b && !!b.querySelector(q) && b.getBoundingClientRect().width > 900; }, kl)); await p.keyboard.press("Escape"); await warte(); }
+  gleich("DR5 «Esc» schliesst die Druckansicht", await blatt(), null);
+  await p.evaluate(() => { TMX.calMode("monat"); TMX.calPerson(103); }); await warte(); const nSara = await p.evaluate(() => { const m = TMX.u.today().slice(0, 7); return TMX.u.einsaetze().filter((x) => x.d.slice(0, 7) === m && (x.lead === 103 || x.co === 103)).length; });
+  await p.evaluate(() => TMX.calDruck()); await p.waitForTimeout(300); bl = await blatt();
+  gleich("DR6 mit gewählter Person: gedruckt wird nur, was gezeigt ist, und der Untertitel nennt die Person", [bl.zeilen, /Sara Vogt/.test(bl.unter), nSara > 0 && nSara < cSoll.n], [[nSara], true, true]); await p.click('#tmx-druck .tmx-druck-bar .tmx-btn:text-is("Schliessen")'); await warte();
+  await p.evaluate(() => TMX.calPerson(0)); await warte();
+  // Excel: ohne die Bibliothek entsteht eine CSV-Datei, mit ihr eine .xlsx-Datei
+  await p.click("#tmx-cal-aus"); let dat = await lies(() => p.click('#tmx-aus [role=menuitem]:has-text("Excel-Liste")'));
+  const csv = dat.text.replace(/^﻿/, "").split("\r\n");
+  gleich("EX1 Kalender als Liste: Datei mit Kopfzeile und einer Zeile je Einsatz, Umlaute lesbar, Datum sortierbar", [/^Kalender-[A-Za-z]+-\d{4}-\d{4}-\d\d-\d\d\.csv$/.test(dat.name), dat.text.charCodeAt(0) === 0xFEFF, csv[0].split(";").slice(0, 3), csv.length - 1, csv.slice(1).every((z) => /^\d{4}-\d\d-\d\d;/.test(z)), /Führung im Wandel/.test(dat.text)], [true, true, ["Datum", "Wochentag", "Beginn"], cSoll.n, true, true]);
+  await p.evaluate(() => { window.__x = []; window.XLSX = { utils: { book_new: () => ({ b: [] }), aoa_to_sheet: (d) => ({ d }), book_append_sheet: (wb, ws, n) => wb.b.push([n, ws.d.length, ws["!cols"].length]) }, writeFile: (wb, n) => window.__x.push([n, wb.b]) }; });
+  await p.evaluate(() => TMX.calExport()); await warte();
+  gleich("EX2 mit der Excel-Bibliothek der App entsteht eine .xlsx-Datei mit denselben Zeilen", await p.evaluate(() => [/^Kalender-[A-Za-z]+-\d{4}-\d{4}-\d\d-\d\d\.xlsx$/.test(window.__x[0][0]), window.__x[0][1].map((b) => [b[0], b[1]])]), [true, [["Einsätze", cSoll.n + 1]]]);
+  await p.evaluate(() => { delete window.XLSX; });
+  await p.click("#tmx-cal-aus"); dat = await lies(() => p.click('#tmx-aus [role=menuitem]:has-text("Outlook")'));
+  gleich("EX3 Outlook-Termine: eine .ics-Datei mit einem Termin je Einsatz und der Kennung der bestehenden App", [/\.ics$/.test(dat.name), /BEGIN:VCALENDAR/.test(dat.text), (dat.text.match(/BEGIN:VEVENT/g) || []).length, cSoll.ids.every((id) => dat.text.includes("UID:einsatz-" + id + "@tm.bbz.ch"))], [true, true, cSoll.n, true]);
+  // Projektplan
+  const ppSoll = await p.evaluate(() => ({ e: state.enriched.einsaetze.filter((e) => e.projektLookupId === 41 && !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).length, s: TMX.d.schritte.filter((x) => x.ProjektId === 41).length }));
+  await p.evaluate(() => { TMX.pdNext = "planauf"; ctrl.openProjekt(41); }); await warte(); await p.click("#tmx-plan-aus"); await warte();
+  gleich("DR7 Projektplan: «Drucken / Export» bietet Drucken und Excel-Liste", await p.evaluate(() => [...document.querySelectorAll("#tmx-aus [role=menuitem] b")].map((b) => b.textContent)), ["Drucken", "Excel-Liste"]);
+  await p.click('#tmx-aus [role=menuitem]:has-text("Drucken")'); await p.waitForTimeout(450); bl = await blatt();
+  gleich("DR8 Projektplan drucken: Blatt mit der ganzen Zeitachse, den Einsätzen und den Planschritten", [bl.titel, bl.quer, bl.zeilen, await p.evaluate(() => { const g = document.querySelector("#tmx-druck .tmx-druck-plan .tmx-gantt"); return [!!g && g.scrollWidth <= g.clientWidth + 1, g ? g.querySelectorAll(".tmx-g-e").length : 0]; }), /Beispielbank AG/.test(bl.unter)], ["Projektplan Führung im Wandel", true, [ppSoll.e, ppSoll.s], [true, ppSoll.e], true]);
+  await p.keyboard.press("Escape"); await warte();
+  dat = await lies(() => p.evaluate(() => TMX.planExport(41))); const teile = dat.text.replace(/^﻿/, "").split("\r\n\r\n").map((t) => t.split("\r\n"));
+  gleich("EX4 Projektplan als Liste: Einsätze und Planschritte, je mit Kopfzeile", [/^Projektplan-Fuehrung-im-Wandel-\d{4}-\d\d-\d\d\.csv$/.test(dat.name), teile.map((t) => [t[0], t.length - 2])], [true, [["Einsätze", ppSoll.e], ["Planschritte", ppSoll.s]]]);
+  // Listen
+  await p.evaluate(() => TMX.go("projekte")); await warte(); const nP = await p.evaluate(() => document.querySelectorAll(".tmx-ptab tbody tr").length);
+  // Jede Liste hat denselben Knopf «Drucken / Export» im Seitenkopf; «Drucken» ist der erste Eintrag
+  const druckeListe = async () => { await p.click("#tmx-kopf-r #tmx-liste-aus"); await warte(); await p.click('#tmx-aus [role=menuitem]:has-text("Drucken")'); await p.waitForTimeout(400); return blatt(); };
+  bl = await druckeListe();
+  gleich("DR9 Projektliste: «Drucken» zeigt die Liste als Tabelle, darunter steht, was gefiltert ist", [bl.titel, bl.zeilen, bl.unter, await p.evaluate(() => [...document.querySelectorAll("#tmx-druck .tmx-dtab thead th")].map((t) => t.textContent))], ["Projekte", [nP], nP + " Projekte · Status: Aktive", ["Firma", "Projekt", "Einsätze", "Nächster Einsatz", "Abzurechnen"]]);
+  gleich("DR9a auf dem Blatt stehen Text und Zahlen, keine Kacheln: Firma, Projekt mit Nummer, Fortschritt, Datum mit Einsatz, Betrag", await p.evaluate(() => { const z = [...document.querySelectorAll("#tmx-druck .tmx-dtab tbody tr")].find((r) => /Beratungsgespräche 2027/.test(r.textContent)); return [...z.children].map((c) => c.textContent.replace(/\s+/g, " ").trim()); }).then((z) => [z[0], z[1], /^\d+ von \d+ durchgeführt$/.test(z[2]), /^(Mo|Di|Mi|Do|Fr|Sa|So), \d\d\.\d\d\.\d{4}/.test(z[3]), /^CHF /.test(z[4])]), ["Beispielbank AG", "Beratungsgespräche 2027#2027-021", true, true, true]); await p.keyboard.press("Escape"); await warte();
+  for (const [r, name] of [["einsaetze", "Einsätze"], ["konzeption", "Aufwand"]]) { await p.evaluate((x) => ctrl.navigate(x), r); await warte(); const nZ = await p.evaluate(() => document.querySelectorAll("#view-root table tbody tr").length);
+    bl = await druckeListe(); gleich("DR10 Liste «" + name + "»: «Drucken» zeigt alle Zeilen der Liste, das Datum steht ausgeschrieben statt als Kachel", [bl.titel, bl.zeilen, nZ > 3, await p.evaluate(() => [...document.querySelectorAll("#tmx-druck .tmx-dtab tbody tr")].every((z) => /^(Mo|Di|Mi|Do|Fr|Sa|So), \d\d\.\d\d\.\d{4}$/.test(z.children[0].textContent.trim())))], [name, [nZ], true, true]); await p.keyboard.press("Escape"); await warte(); }
+  await p.evaluate(() => ctrl.navigate("abrechnungen")); await warte(); const aS = await p.evaluate(() => { const a = state.enriched.abrechnungen; return { n: a.length, titel: a.map((x) => x.title).sort() }; });
+  bl = await druckeListe();
+  gleich("DR10a erstellte Abrechnungen: die Karten stehen auf dem Blatt als Zeilen mit Datum, Titel, Status und Betrag", [bl.titel, bl.zeilen, bl.unter, await p.evaluate(() => [...document.querySelectorAll("#tmx-druck .tmx-dtab tbody tr")].map((z) => z.children[1].textContent).sort()), await p.evaluate(() => [...document.querySelectorAll("#tmx-druck .tmx-dtab tbody tr")].every((z) => /^CHF /.test(z.children[4].textContent) && z.children[3].textContent.length > 2 && /^(Mo|Di|Mi|Do|Fr|Sa|So), \d\d\.\d\d\.\d{4}$/.test(z.children[0].textContent)))], ["Abrechnungen", [aS.n], aS.n + " Abrechnungen", aS.titel, true]); await p.keyboard.press("Escape"); await warte();
+  await p.evaluate(() => ctrl.navigate("firmen")); await warte(); const nK = await p.evaluate(() => document.querySelectorAll('tr[data-action="fi-select"]:not([hidden])').length);
+  bl = await druckeListe();
+  gleich("DR11 Firmenliste drucken: nur die gezeigten Firmen (Kunden)", [bl.titel, bl.zeilen, bl.unter], ["Firmen", [nK], nK + " Firmen · Kategorie: Kunden"]); await p.keyboard.press("Escape"); await warte();
+  await p.click("#tmx-liste-aus"); dat = await lies(() => p.click('#tmx-aus [role=menuitem]:has-text("Excel-Liste")')); const fz = dat.text.replace(/^﻿/, "").split("\r\n");
+  gleich("EX5 Firmenliste als Liste: die gezeigten Firmen mit Adresse und Kennzahlen", [fz[0].split(";").slice(0, 4), fz.length - 1, fz.some((z) => z.startsWith("Beispielbank AG;Musterstrasse 1;9000;St. Gallen;")), fz.some((z) => z.startsWith("Druckwerk"))], [["Firma", "Adresse", "PLZ", "Ort"], nK, true, false]);
+  gleich("DR12 Drucken und Export ändern nichts in SharePoint", (await logAb(p, nLog)).filter((l) => l.method !== "GET").length, 0);
+  gleich("H-Druck keine Fehler in der Konsole", p.fehler, []); await p.close();
+  // Schmales Fenster: das Blatt zeigt trotzdem die breite Fassung (beim Drucken rechnet der Browser mit einer schmalen Seite)
+  p = await oeffne("?ausgabe=an", 390, 844, { init: () => { window.print = () => {}; } });
+  await p.evaluate(() => { TMX.go("planen"); TMX.calDruck(); }); await p.waitForTimeout(400);
+  ok("DR13 Telefon: auf dem Blatt stehen die Einsätze im Monatsraster, mit Spalte für die Kalenderwoche", await p.evaluate(() => { const b = document.querySelector("#tmx-druck .tmx-druck-cal"), ev = b.querySelector(".tmx-mg .tmx-ev"), kw = b.querySelector(".tmx-mg-h .kw"); return !!ev && getComputedStyle(ev).display !== "none" && !!kw && getComputedStyle(kw).display !== "none"; })); await p.evaluate(() => TMX.druckZu());
+  await p.evaluate(() => { TMX.go("projekte"); TMX.listeDruck(); }); await p.waitForTimeout(400);
+  ok("DR14 Telefon: die Projektliste steht auf dem Blatt als Tabelle mit Spalten, nicht als Karten", await p.evaluate(() => { const z = document.querySelector("#tmx-druck .tmx-dtab tbody tr"), c = [...z.children].map((td) => td.getBoundingClientRect()); return c.length === 5 && c.every((r, i) => i === 0 || (r.left >= c[i - 1].right - 1 && Math.abs(r.top - c[0].top) < 2)); })); await p.evaluate(() => TMX.druckZu());
+  gleich("H-Telefon keine Fehler in der Konsole", p.fehler, []); await p.close();
+  // Im Entwurf (eingebettete Vorschau) sind Drucken und Herunterladen gesperrt: Vorschau und Kopieren statt Datei
+  p = await oeffne("", 1440, 900, { rechte: ["clipboard-read", "clipboard-write"], init: () => { window.__druck = 0; window.print = () => { window.__druck++; }; } });
+  await p.evaluate(() => { TMX.go("planen"); TMX.calDruck(); }); await p.waitForTimeout(400); bl = await blatt();
+  gleich("EN1 Entwurf: die Druckansicht bleibt als Vorschau stehen, sagt warum, und ruft keinen Druckdialog auf", [bl.zeilen, bl.los, await p.evaluate(() => window.__druck), await p.evaluate(() => /gesperrt/.test(document.getElementById("tmx-druck-hinweis").textContent))], [[cSoll.n], false, 0, true]);
+  await p.click('#tmx-druck .tmx-druck-bar .tmx-btn:text-is("Schliessen")'); await warte();
+  let geladen = 0; p.on("download", () => geladen++);
+  await p.evaluate(() => TMX.calExport()); await warte();
+  gleich("EN2 Entwurf: der Export zeigt die Tabelle im Fenster statt einer Datei", [await p.evaluate(() => (document.querySelector(".tmx-export .tmx-modal-h b") || {}).textContent.startsWith("Export: Kalender ")), await p.evaluate(() => document.querySelectorAll(".tmx-export .tmx-dtab tbody tr").length), geladen], [true, cSoll.n, 0]);
+  await p.click("#tmx-export-kopie"); await warte(); const kopie = await p.evaluate(() => navigator.clipboard.readText());
+  gleich("EN3 «Tabelle kopieren» legt Kopfzeile und Zeilen in die Zwischenablage, mit Tabulator getrennt", [kopie.split("\n").length, kopie.split("\n")[0].split("\t").slice(0, 2), /Kopiert/.test(await p.evaluate(() => document.getElementById("tmx-export-kopie").textContent))], [cSoll.n + 1, ["Datum", "Wochentag"], true]);
+  await p.evaluate(() => { TMX.close(); TMX.calIcs(); }); await warte();
+  gleich("EN4 Entwurf: Outlook-Termine werden erklärt statt geladen", [/gesperrt/.test(await meldung(p)), geladen], [true, 0]);
+  gleich("H-Entwurf keine Fehler in der Konsole", p.fehler, []); await p.close();
   }
 
   // ═══ F. Scrollen: der untere Teil jeder Seite ist erreichbar ═════════
@@ -847,6 +1036,99 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await p.close();
   }
 
+  // ═══ I. Ein Seitenkopf, eine Zeilensprache (sechste Runde) ════════════
+  console.log("I. Ein Seitenkopf, eine Zeilensprache");
+  {
+    const SEITEN = [["Firmen", "firmen", ".fi-main"], ["Alle Projekte", "projekte", ".tmx-plkarte"], ["Einsätze", "einsaetze", ".ei-main"], ["Aufwand", "konzeption", ".kz-main"], ["Auswertung", "auswertung", ".tmx-umsatz"],
+      ["Kalender", "planen", ".tmx-main"], ["Abzurechnen", "abrechnen", ".tmx-stats"], ["Erstellt", "abrechnungen", ".abr-main"]];
+    const LISTEN = ["firmen", "projekte", "einsaetze", "konzeption", "abrechnungen"];
+    const mass = (p, t, karte) => p.evaluate(([t, karte]) => { const r = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; }, te = document.querySelector(t), a = r(t), k = r(karte), root = r("#view-root"), bn = document.querySelector(".tm-bottom-nav"), nav = bn && getComputedStyle(bn).display !== "none" ? bn.getBoundingClientRect().height : 0;
+      return a && k ? { tTop: Math.round(a.top), tLinks: Math.round(a.left), gr: getComputedStyle(te).fontSize, gew: getComputedStyle(te).fontWeight, kTop: Math.round(k.top), kLinks: Math.round(k.left), kRechts: Math.round(k.right), rootUnten: Math.round(root.bottom), soll: Math.round(innerHeight - nav) } : null; }, [t, karte]);
+    let p = await oeffne("?ausgabe=an", 1440);
+    await p.evaluate(() => TMX.go("uebersicht")); await p.waitForTimeout(150);
+    const ueb = await mass(p, ".tmx-dash-h h1", ".tmx-start .tmx-dgrid"), tabs = {};
+    for (const [name, route, karte] of SEITEN) {
+      await p.evaluate((r) => ctrl.navigate(r), route); await p.waitForTimeout(180);
+      const m = await mass(p, "#tmx-kopf-titel", karte);
+      gleich("I1 " + name + ": Titel und erste Karte stehen wie auf der Übersicht (Lage, Schrift)", m && [m.tTop, m.tLinks, m.gr, m.gew, m.kTop, m.kLinks, m.kRechts], [ueb.tTop, ueb.tLinks, ueb.gr, ueb.gew, ueb.kTop, ueb.kLinks, ueb.kRechts]);
+      const kopf = await p.evaluate(() => { const k = document.getElementById("tmx-kopf-k"), seg = document.querySelector("#tmx-sub > .tmx-seg"), sicht = (e) => !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0, alt = document.getElementById("btn-export");
+        return { k: k.textContent.trim(), seg: seg ? Math.round(seg.getBoundingClientRect().left) : null, altExport: sicht(alt), aus: [...document.querySelectorAll("#tmx-kopf-r .tmx-ausk")].filter(sicht).map((b) => b.id + ":" + b.textContent.trim()),
+          strich: [...document.querySelectorAll("#view-root table tbody td")].filter((td) => /^[—–-]$/.test(td.textContent.trim())).length, inKarte: (() => { const f = document.querySelector("#tmx-fbar, .tmx-kleiste"); return f ? !!f.closest(".fi-main, .ei-main, .kz-main, .abr-main, .tmx-plkarte") : null; })() }; });
+      ok("I2 " + name + ": über dem Titel steht eine Zeile, die sagt, was die Seite zeigt", kopf.k.length > 3, kopf.k);
+      gleich("I3 " + name + ": ein Knopf für Drucken und Export, die alte Export-Schaltfläche ist weg", [kopf.aus, kopf.altExport], [[LISTEN.includes(route) ? "tmx-liste-aus:Drucken / Export" : route === "planen" ? kopf.aus[0] : "tmx-export:Export"], false]);
+      if (LISTEN.includes(route)) { gleich("I4 " + name + ": Suche und Filter stehen in der Karte der Liste", kopf.inKarte, true); gleich("I5 " + name + ": kein Strich als Platzhalter in der Liste", kopf.strich, 0); }
+      gleich("I6 " + name + ": die Seite reicht genau bis zum unteren Fensterrand", m && m.rootUnten, m && m.soll);
+      if (kopf.seg != null) (tabs[["abrechnen", "abrechnungen"].includes(route) ? "Abrechnung" : "Projekte"] = tabs[["abrechnen", "abrechnungen"].includes(route) ? "Abrechnung" : "Projekte"] || []).push(kopf.seg);
+    }
+    gleich("I7 die Unterseiten-Reiter stehen auf jeder Unterseite an derselben Stelle", [new Set(tabs.Projekte).size, tabs.Projekte.length, new Set(tabs.Abrechnung).size, tabs.Abrechnung.length], [1, 4, 1, 2]);
+    // Zeilensprache
+    await p.evaluate(() => ctrl.navigate("firmen")); await p.waitForTimeout(150);
+    gleich("I8 Firmen: jede Zeile beginnt mit der Kachel der Firma, Ort steht unter dem Namen", await p.evaluate(() => { const zs = [...document.querySelectorAll("tr.fi-tbl-row")]; return [zs.length > 0, zs.every((z) => z.querySelector(".fi-td-name .tmx-kachel")), zs[0].querySelector(".fi-td-name .tmx-kachel").textContent, zs[0].querySelector(".fi-td-name small").textContent]; }), [true, true, "AL", "Chur"]);
+    gleich("I9 Kachel: zwei Buchstaben, Rechtsformen zählen nicht", await p.evaluate(() => ["Alpen Logistik AG", "Muster Versicherung AG", "Seeblick Hotels AG", "Migros", "St. Galler Kantonalbank AG"].map((n) => { const d = document.createElement("div"); d.innerHTML = TMX.firmaKachel(n); return d.textContent; })), ["AL", "MV", "SH", "MI", "GK"]);
+    gleich("I10 Firmen: der Punkt der Aktivität steht bei «Letzte CRM-Aktivität» und erklärt sich beim Überfahren", await p.evaluate(() => { const z = [...document.querySelectorAll("tr.fi-tbl-row")].find((x) => x.querySelector(".fi-td-crm .fi-dot-sig")); return z ? [!z.querySelector(".fi-td-name .fi-dot-sig"), (z.querySelector(".fi-td-crm .fi-dot-sig").title || "").length > 5] : null; }), [true, true]);
+    for (const [name, route, art] of [["Einsätze", "einsaetze", "ei"], ["Aufwand", "konzeption", "kz"]]) {
+      await p.evaluate((r) => ctrl.navigate(r), route); await p.waitForTimeout(180);
+      gleich("I11 " + name + ": Datum als Kachel wie auf der Übersicht, Projekt mit Firma darunter", await p.evaluate((art) => { const zs = [...document.querySelectorAll("tr." + art + "-row[data-id]")], k = zs[0].querySelector("." + art + "-td-date .tmx-date");
+        return [zs.length > 0, zs.every((z) => z.querySelector("." + art + "-td-date .tmx-date[data-druck]") && z.querySelector("." + art + "-td-proj .tmx-zl-t b") && z.querySelector("." + art + "-td-proj .tmx-zl-t small")), /^(Mo|Di|Mi|Do|Fr|Sa|So), \d\d\.\d\d\.\d{4}$/.test(k.dataset.druck), k.querySelectorAll("small").length, !!k.querySelector("b")]; }, art), [true, true, true, 2, true]);
+    }
+    await p.evaluate(() => ctrl.navigate("einsaetze")); await p.waitForTimeout(150);
+    gleich("I12 Einsätze: der Stand ist Punkt und Wort, die Marke bleibt für «Referent offen»", await p.evaluate(() => { const b = document.querySelector(".ei-td-status .tm-badge"), c = getComputedStyle(b), pt = getComputedStyle(b, "::before"), r = document.querySelector("tr.ei-row .tmx-z.red");
+      return [c.backgroundColor === "rgba(0, 0, 0, 0)", parseFloat(pt.width) >= 6, !!r && getComputedStyle(r).backgroundColor !== "rgba(0, 0, 0, 0)"]; }), [true, true, true]);
+    gleich("I13 Spaltenköpfe: der Pfeil zeigt die Sortierung, an den übrigen Spalten erscheint er erst beim Überfahren", await p.evaluate(() => { const a = [...document.querySelectorAll(".ei-tbl thead .tmx-sorti")], an = a.filter((x) => !x.classList.contains("frei")), frei = a.filter((x) => x.classList.contains("frei"));
+      return [an.length, frei.length > 0, frei.every((x) => getComputedStyle(x).opacity === "0")]; }), [1, true, true]);
+    gleich("I14 Datumskachel: das Jahr steht nur dabei, wenn es nicht das laufende ist", await p.evaluate(() => { const t = TMX.u.today(), j = Number(t.slice(0, 4)), text = (d) => { const e = document.createElement("div"); e.innerHTML = TMX.datumKachel(d); return e.textContent; }; return [text(t).includes("’"), text((j + 1) + "-01-05").endsWith("’" + String(j + 1).slice(2))]; }), [false, true]);
+    // Ein Knopf, zwei Wege: Drucken und der bestehende Export
+    await p.click("#tmx-kopf-r #tmx-liste-aus"); await p.waitForSelector("#tmx-aus");
+    gleich("I15 Einsätze: das Menü bietet «Drucken» und «Excel oder Outlook»", await p.evaluate(() => [...document.querySelectorAll("#tmx-aus [role=menuitem] b")].map((b) => b.textContent)), ["Drucken", "Excel oder Outlook"]);
+    await p.click('#tmx-aus [role=menuitem]:has-text("Excel oder Outlook")'); await p.waitForSelector("#tm-export-dd"); await p.waitForTimeout(120);
+    gleich("I16 «Excel oder Outlook» öffnet den bestehenden Export unverändert, direkt unter dem Knopf", await p.evaluate(() => { const d = document.getElementById("tm-export-dd").getBoundingClientRect(), k = document.getElementById("tmx-liste-aus").getBoundingClientRect(), t = document.getElementById("tm-export-dd").textContent;
+      return [d.width > 100, d.top >= k.bottom - 1, d.top - k.bottom < 20, d.right <= innerWidth, d.bottom <= innerHeight, /Excel/.test(t), /Kalender|Outlook|ICS/i.test(t)]; }), [true, true, true, true, true, true, true]);
+    await p.keyboard.press("Escape"); await p.evaluate(() => { const d = document.getElementById("tm-export-dd"); if (d) d.remove(); });
+    await p.evaluate(() => ctrl.navigate("firmen")); await p.waitForTimeout(150); await p.click("#tmx-kopf-r #tmx-liste-aus"); await p.waitForSelector("#tmx-aus");
+    gleich("I17 Firmen: das Menü bietet «Drucken» und «Excel-Liste»", await p.evaluate(() => [...document.querySelectorAll("#tmx-aus [role=menuitem] b")].map((b) => b.textContent)), ["Drucken", "Excel-Liste"]);
+    await p.keyboard.press("Escape"); await p.mouse.click(700, 700);
+    await p.evaluate(() => ctrl.navigate("auswertung")); await p.waitForTimeout(150); await p.click("#tmx-kopf-r #tmx-export"); await p.waitForSelector("#tm-export-dd");
+    ok("I18 Auswertung: «Export» öffnet den bestehenden Export", await p.evaluate(() => document.getElementById("tm-export-dd").getBoundingClientRect().width > 100));
+    await p.evaluate(() => { const d = document.getElementById("tm-export-dd"); if (d) d.remove(); });
+    // Kalender: der Zeitraum ist der Titel der Seite
+    await p.evaluate(() => { TMX.cal.mode = "monat"; TMX.go("planen"); }); await p.waitForTimeout(150);
+    gleich("I19 Kalender: der Zeitraum steht als Titel im Seitenkopf, die Werkzeuge rechts daneben", await p.evaluate(() => [/^(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) \d{4}$/.test(document.getElementById("tmx-kopf-titel").textContent.trim()), document.querySelectorAll("#tmx-kopf-r button").length > 3, !document.querySelector("#view-root .tmx-toolbar")]), [true, true, true]);
+    // Wechsel zwischen Seiten: der Kopf nimmt nichts von der vorigen Seite mit
+    gleich("I20 nach dem Wechsel der Seite steht im Kopf nur, was zur neuen Seite gehört", await (async () => { await p.evaluate(() => ctrl.navigate("einsaetze")); await p.waitForTimeout(120); await p.evaluate(() => ctrl.navigate("firmen")); await p.waitForTimeout(120);
+      const a = await p.evaluate(() => [document.querySelectorAll("#tmx-kopf-k > *").length, document.querySelectorAll("#tmx-kopf-r .tmx-btn.pri").length, document.getElementById("tmx-kopf-k").textContent.includes("Einträge")]);
+      await p.evaluate(() => ctrl.render()); await p.waitForTimeout(120); return a.concat(await p.evaluate(() => [document.querySelectorAll("#tmx-kopf-k > *").length, document.querySelectorAll("#tmx-kopf-r .tmx-btn.pri").length])); })(), [1, 1, false, 1, 1]);
+    // Lange Liste: die Projektliste scrollt in der Karte, die Spaltenköpfe bleiben stehen, die Stelle bleibt nach dem Neuzeichnen
+    await p.evaluate(() => { const b = state.enriched.projekte.filter((x) => !x.archiviert), neu = []; for (let i = 0; i < 45; i++) neu.push(Object.assign({}, b[i % b.length], { id: 900 + i, title: "Zusatzprojekt " + (i + 1), firmaName: "Firma " + String.fromCharCode(65 + (i % 9)), firmaLookupId: 0 }));
+      state.enriched.projekte = state.enriched.projekte.concat(neu); TMX.go("projekte"); }); await p.waitForTimeout(200);
+    gleich("I21 49 Projekte: die Liste scrollt in der Karte, Spaltenköpfe und Filter bleiben stehen, die Stelle bleibt nach dem Neuzeichnen", await (async () => { await p.evaluate(() => { document.getElementById("tmx-pl-body").scrollTop = 900; }); await p.waitForTimeout(80);
+      const a = await p.evaluate(() => { const b = document.getElementById("tmx-pl-body"), th = document.querySelector(".tmx-ptab thead th").getBoundingClientRect(), f = document.querySelector(".tmx-kleiste").getBoundingClientRect(), k = document.querySelector(".tmx-plkarte").getBoundingClientRect();
+        return [b.scrollTop, Math.round(th.top - b.getBoundingClientRect().top), f.top >= k.top && f.bottom <= th.top + 1, Math.round(k.bottom) <= innerHeight]; });
+      await p.evaluate(() => ctrl.render()); await p.waitForTimeout(100); return a.concat(await p.evaluate(() => document.getElementById("tmx-pl-body").scrollTop)); })(), [900, 0, true, true, 900]);
+    await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(300);
+    gleich("I22 keine Fehler (1440 px)", p.fehler, []);
+    await p.close();
+
+    // Schmaler Bildschirm und Telefon
+    for (const w of [1000, 390]) {
+      p = await oeffne("", w, w < 500 ? 844 : 900); await p.evaluate(() => TMX.go("uebersicht")); await p.waitForTimeout(150);
+      const u = await mass(p, ".tmx-dash-h h1", ".tmx-start .tmx-dgrid"), aus = [];
+      for (const [name, route, karte] of SEITEN) { await p.evaluate((r) => ctrl.navigate(r), route); await p.waitForTimeout(180); const m = await mass(p, "#tmx-kopf-titel", karte);
+        const rand = w < 500 && route === "planen" ? [0, w] : [u.kLinks, u.kRechts];
+        if (!m || m.tLinks !== u.tLinks || m.gr !== u.gr || m.kLinks !== rand[0] || m.kRechts !== rand[1] || m.rootUnten !== m.soll || m.kTop < m.tTop + 20) aus.push([name, m, u]); }
+      gleich("I23 Titel und Karten stehen links und rechts wie auf der Übersicht (Telefon: der Kalender nutzt die ganze Breite), die Seite reicht bis zum unteren Rand (" + w + " px)", aus, []);
+      gleich("I24 keine Fehler (" + w + " px)", p.fehler, []);
+      if (w === 390) {
+        for (const [name, route, shell, zeile] of [["Einsätze", "einsaetze", ".ei-shell", "tr.ei-row"], ["Aufwand", "konzeption", ".kz-shell", "tr.kz-row"]]) {
+          await p.setViewportSize({ width: 390, height: 560 }); await p.evaluate((r) => ctrl.navigate(r), route); await p.waitForTimeout(200);
+          gleich("I25 Telefon, " + name + ": die ganze Seite scrollt, Suche und Filter wandern mit weg, die Stelle bleibt nach dem Neuzeichnen", await (async () => { await p.evaluate((s) => { document.querySelector(s).scrollTop = 220; }, shell); await p.waitForTimeout(80);
+            const a = await p.evaluate(([s, z]) => { const e = document.querySelector(s), f = document.getElementById("tmx-fbar").getBoundingClientRect(), k = document.getElementById("tmx-sub").getBoundingClientRect(); return [e.scrollTop, f.bottom < k.bottom + 40, document.querySelectorAll(z).length > 3]; }, [shell, zeile]);
+            await p.evaluate(() => ctrl.render()); await p.waitForTimeout(100); return a.concat(await p.evaluate((s) => document.querySelector(s).scrollTop, shell)); })(), [220, true, true, 220]);
+        }
+      }
+      await p.close();
+    }
+  }
+
   // ═══ E. Darstellung in vier Breiten ═══════════════════════════════════
   console.log("E. Darstellung");
   for (const w of [1440, 1280, 1000, 390]) {
@@ -857,13 +1139,19 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await sicht("uebersicht", () => TMX.go("uebersicht")); await sicht("firmen", () => TMX.go("firmen")); await sicht("firma", () => ctrl.openFirma(7));
     await sicht("projekte", () => TMX.go("projekte")); await sicht("abrechnen", () => ctrl.navigate("abrechnen")); await sicht("abrechnung-erstellen", () => TMX.abrStart(41));
     await sicht("projekt", () => ctrl.openProjekt(41));
-    ok("O0 Projektseite zeigt das Projekt und den Weg zurück (" + w + " px)", await p.evaluate(() => { const b = document.querySelector(".tmx-back"), m = document.querySelector(".pd-main"); return !!b && b.getBoundingClientRect().width > 0 && !!m && m.getBoundingClientRect().width > 0; })); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("notizen", () => TMX.pdSet("notizen")); await sicht("auswertung", () => ctrl.navigate("auswertung")); await sicht("kalender", () => { TMX.go("planen"); });
+    ok("O0 Projektseite zeigt das Projekt und den Weg zurück (" + w + " px)", await p.evaluate(() => { const b = document.getElementById("tmx-zur"), m = document.querySelector(".pd-main"); return !!b && b.getBoundingClientRect().width > 0 && !!m && m.getBoundingClientRect().width > 0; })); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("notizen", () => TMX.pdSet("notizen")); await sicht("auswertung", () => ctrl.navigate("auswertung")); await sicht("kalender", () => { TMX.go("planen"); });
     await sicht("kalender-tag", () => TMX.calDay(TMX.u.today())); await sicht("kalender-quartal", () => TMX.calMode("quartal")); await sicht("kalender-jahr", () => TMX.calMode("jahr")); await sicht("kalender-woche", () => TMX.calMode("woche")); await p.evaluate(() => TMX.calMode("monat"));
     await sicht("kalender-wahl", () => TMX.calSel(1)); await sicht("einsaetze", () => ctrl.navigate("einsaetze")); await sicht("aufwand", () => ctrl.navigate("konzeption")); await sicht("abrechnungen", () => ctrl.navigate("abrechnungen"));
     await sicht("form-aktivitaet", () => TMX.aktOpen({ firmaId: 7 })); await p.evaluate(() => TMX.close()); await sicht("ansicht-kontakt", () => TMX.kontaktShow(201));
     ok("O1 Kontakt-Ansicht passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; })); await p.evaluate(() => TMX.close()); await sicht("form-kontakt", () => TMX.kontaktOpen({ id: 201 }));
     ok("O1 Dialog passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; }));
     await p.evaluate(() => TMX.close());
+    await sicht("einsatz-im-plan", () => { TMX.pdNext = "planauf"; ctrl.openProjekt(41); TMX.einsatzShow(12); });
+    ok("O1 Einsatz-Fenster passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-einsatz").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; })); await p.evaluate(() => TMX.close());
+    await sicht("druck-plan", () => TMX.planDruck(41));
+    ok("O4 Druckansicht: «Schliessen» ist erreichbar, das Blatt lässt sich im eigenen Bereich schieben (" + w + " px)", await p.evaluate(() => { const d = document.getElementById("tmx-druck"), b = d.querySelector(".tmx-druck-bar .tmx-btn").getBoundingClientRect(); return b.width > 0 && b.right <= window.innerWidth + 1 && b.top >= 0 && d.scrollWidth >= d.clientWidth; })); await p.evaluate(() => TMX.druckZu());
+    await sicht("druck-kalender", () => { TMX.go("planen"); TMX.calDruck(); }); await p.evaluate(() => TMX.druckZu());
+    await sicht("export-kalender", () => TMX.calExport()); await p.evaluate(() => TMX.close());
     gleich("O2 nichts ragt seitlich hinaus (" + w + " px)", breit, []); gleich("O3 keine Fehler (" + w + " px)", p.fehler, []);
     await p.close();
   }

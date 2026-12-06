@@ -7015,7 +7015,7 @@
   window.h     = h;
   window.debug = debug;
   window.ui    = ui;
-  window.tmApi = api; window.tmConfig = CONFIG; window.tmF = F; // TM-Erweiterung
+  window.tmApi = api; window.tmConfig = CONFIG; window.tmF = F; window.tmIcs = ics; // TM-Erweiterung
 
   document.addEventListener("DOMContentLoaded", boot);
 })();

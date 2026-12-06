@@ -205,26 +205,31 @@ const setNav = (r) => { document.querySelectorAll("[data-xroute]").forEach((b) =
   if (r) document.querySelectorAll(".tm-nav-btn[data-route], .tm-bn-item[data-route]").forEach((b) => b.classList.remove("active")); };
 const render0 = ctrl.render.bind(ctrl);
 // Wird dieselbe Seite neu gezeichnet (zum Beispiel nach dem Abhaken einer Aufgabe), bleibt die Stelle stehen, an der man war.
-const ROLL = ".tmx-dash, .pd-main.tmx-frei, .tmx-body", ort = () => [state.filters.route, state.selection.projektId || "", X.pdTab || "", X.cal.mode].join("|");
+// Je Seite scrollt ein anderer Kasten: gemerkt wird der erste, der nicht am Anfang steht.
+const ROLL = [".tmx-dash", ".pd-main.tmx-frei", ".tmx-body", "#tmx-pl-body", ".ei-shell", ".kz-shell", ".abr-shell", ".fi-shell"], ort = () => [state.filters.route, state.selection.projektId || "", X.pdTab || "", X.cal.mode].join("|");
+const stelle = () => { for (const q of ROLL) { const e = document.querySelector(q); if (e && e.scrollTop) return [q, e.scrollTop]; } return null; };
 let letzterOrt = "";
 ctrl.render = function () {
   if (!X.bereit) return; // bis die Erweiterung geladen ist, bleibt die Ladeanzeige stehen
-  const r = state.filters.route, alt = document.querySelector(ROLL), top = alt && letzterOrt === ort() ? alt.scrollTop : 0;
+  const r = state.filters.route, alt = letzterOrt === ort() ? stelle() : null;
   if (X.views[r]) { setNav(r); X.views[r](); }
   else { setNav(null); render0(); X.after.forEach((fn) => { try { fn(r); } catch (e) { console.error("[TMX]", e); } }); }
   letzterOrt = ort();
-  if (top) { const neu = document.querySelector(ROLL); if (neu) neu.scrollTop = top; }
+  if (alt) { const neu = document.querySelector(alt[0]); if (neu) neu.scrollTop = alt[1]; }
 };
 X.go = (r) => ctrl.navigate(r);
 X.modal = (html) => ui.renderModal(html);
 // Wird ein Formular geschlossen, dessen Eintrag erst zur Hälfte angelegt ist (nur der Titel), wird dieser Rest wieder entfernt.
 // Das gilt für jeden Weg, ein Formular zu schliessen, auch für den Klick neben das Formular: Darum hängt es am Schliessen selbst.
-const raeume = () => { const ms = [X.form, X.step].map((st) => st && st.merk).filter((m) => m && m.id && m.halb); X.form = null; X.step = null;
+const raeume = () => { const ms = [X.form, X.step].map((st) => st && st.merk).filter((m) => m && m.id && m.halb); X.form = null; X.step = null; X.eSicht = null;
   ms.forEach((m) => { m.halb = false; api.del(m.list, m.id).then(() => X.reload("Der unvollständig gespeicherte Eintrag wurde verworfen."),
     () => X.reload().catch(() => {}).then(() => X.msg("Ein Eintrag wurde nur teilweise gespeichert. Bitte in der Liste öffnen und ergänzen oder löschen.", "error"))); }); };
 const zu0 = ui.closeModal.bind(ui); ui.closeModal = function () { raeume(); return zu0(); };
 const zuC0 = ctrl.closeModal.bind(ctrl); ctrl.closeModal = function () { raeume(); return zuC0(); };
 X.close = () => ui.closeModal();
+// «Esc» schliesst Ansichten (Kontakt, Einsatz, Export-Vorschau). Formulare bleiben offen, damit keine Eingabe verloren geht.
+document.addEventListener("keydown", (ev) => { if (ev.key !== "Escape" || document.getElementById("tmx-druck")) return;
+  const m = document.querySelector("#tm-modal-bd .tmx-modal"); if (m && !m.querySelector("#tmx-form-ok")) X.close(); });
 X.sel = (name, id, opts) => '<select class="tmx-in" id="' + name + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(id == null ? "" : id) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
 
 X.init = async () => {
