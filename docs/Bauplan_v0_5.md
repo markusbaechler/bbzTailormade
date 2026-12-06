@@ -394,7 +394,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live und den Korrekturen aus der externen Prüfung: 528 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
+Stand 6. Dezember 2026, nach dem fünften Klicktest und der Vorbereitung des Go-Live und den Korrekturen aus der externen Prüfung: 530 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
 
 Zusätzlich von Hand geprüft: die Druckausgabe als PDF (Querformat, Seitenumbrüche, Jahr auf einer Seite) und die Excel-Datei mit der echten Bibliothek in Fassung 0.18.5.
 

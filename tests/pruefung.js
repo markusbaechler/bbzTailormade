@@ -820,6 +820,11 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("PL7 wer die Achse geschoben hat, bleibt nach dem Neuzeichnen an derselben Stelle", await p.evaluate(() => document.querySelector(".tmx-gantt").scrollLeft), 333);
   await p.evaluate(() => document.querySelector(".tmx-g-e").click()); await p.waitForTimeout(150);
   gleich("PL8 ein Klick auf einen Einsatz öffnet seine Einzelheiten im Plan, die Seite bleibt stehen", [await p.evaluate(() => state.filters.route), await p.evaluate(() => !!document.querySelector(".tmx-modal.tmx-einsatz .tmx-dp-title")), await p.evaluate(() => /^Einsatz vom /.test(document.querySelector(".tmx-einsatz .tmx-modal-h b").textContent))], ["projekt-detail", true, true]);
+  // Scheitert das Zeichnen des Plans, steht der Grund im Reiter und die Aufgabenliste bleibt benutzbar
+  { await p.evaluate(() => { TMX.d.schritte.push({ id: 999001, ProjektId: state.selection.projektId, Title: null, Art: "Gate", Spur: "Konzeption", Beginn: "2026-12-10", Ende: "", AbgeschlossenAm: "" }); const ce = console.error; console.error = () => {}; ctrl.render(); console.error = ce; });
+    gleich("PL8x ein Fehler beim Zeichnen des Plans wird im Reiter gemeldet, Reiter und Aufgaben bleiben", await p.evaluate(() => [!!document.querySelector(".tmx-zeichenfehler"), /Projektplan lässt sich gerade nicht anzeigen/.test(document.querySelector(".pd-main").textContent), document.querySelectorAll(".pd-tabs-wrap .pd-tab").length >= 5, document.querySelectorAll(".pd-main .tmx-box").length >= 2]), [true, true, true, true]);
+    await p.evaluate(() => { TMX.d.schritte = TMX.d.schritte.filter((s) => s.id !== 999001); ctrl.render(); });
+    gleich("PL8y ohne den fehlerhaften Eintrag steht der Plan wieder", await p.evaluate(() => [!!document.getElementById("tmx-pp"), !!document.querySelector(".tmx-zeichenfehler")]), [true, false]); }
   await p.click('.tmx-einsatz .tmx-modal-f button:text-is("Im Kalender zeigen")'); await p.waitForTimeout(150);
   gleich("PL8a «Im Kalender zeigen» führt in den Kalender, mit seinen Einzelheiten", [await p.evaluate(() => state.filters.route), await p.evaluate(() => !!document.querySelector(".tmx-detail .tmx-dp-title")), await p.evaluate(() => !!document.querySelector(".tmx-einsatz"))], ["planen", true, false]);
   gleich("G-Ende keine Fehler in der Konsole", p.fehler, []);
