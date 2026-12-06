@@ -323,7 +323,7 @@ Die Schreibsperre wird erst aufgehoben, wenn der Auftraggeber den Klicktest frei
 | Ort | Inhalt |
 |---|---|
 | `app.js`, `index.html`, `app.css` (Hauptordner) | produktive App, unverändert |
-| `pilot/tm/` | alle neuen Teile: zwölf Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
+| `pilot/tm/` | alle neuen Teile: vierzehn Programmdateien, zwei Stildateien, Schriften, Einstellung, Schreibsperre |
 | `pilot/index.html`, `pilot/app.js`, `pilot/app.css` | erzeugt aus der produktiven App. Nicht von Hand ändern |
 | `tools/build_pilot.py` | erzeugt den Pilot, den Entwurf und die produktive Fassung. Spielt den Go-Live ein und nimmt ihn zurück |
 | `basis/` (erst nach dem Go-Live) | die bestehende App, unverändert. Daraus werden Pilot und produktive Fassung erzeugt |
