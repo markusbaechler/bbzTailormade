@@ -403,8 +403,8 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => { TMX.go("planen"); TMX.calSel(2); });
   await p.click('.tmx-detail .tmx-btn.blue:has-text("Zusage bestätigen")'); await ruhe(p);
   gleich("G1 Zusage bestätigt", (await feld(p, "EinsaetzeTM", 2)).ZusageLeadTM, true);
-  await p.fill('.tmx-time input >> nth=0', "09:00"); await p.dispatchEvent('.tmx-time input >> nth=0', "blur"); await ruhe(p);
-  await p.fill('.tmx-time input >> nth=1', "12:30"); await p.dispatchEvent('.tmx-time input >> nth=1', "blur"); await ruhe(p);
+  await p.fill('.tmx-time input >> nth=0', "09:00"); await p.locator('.tmx-time input').nth(0).blur(); await p.waitForTimeout(60); await ruhe(p);
+  await p.fill('.tmx-time input >> nth=1', "12:30"); await p.locator('.tmx-time input').nth(1).blur(); await p.waitForTimeout(60); await ruhe(p);
   gleich("G2 Uhrzeit gespeichert", [(await feld(p, "EinsaetzeTM", 2)).BeginnTM, (await feld(p, "EinsaetzeTM", 2)).EndeTM], ["09:00", "12:30"]);
   await p.evaluate(() => TMX.zeit(2, "EndeTM", "08:00")); await p.waitForTimeout(150);
   gleich("G3 Ende vor Beginn wird abgewiesen", [(await feld(p, "EinsaetzeTM", 2)).EndeTM, /nicht nach dem Beginn/.test(await meldung(p))], ["12:30", true]);
@@ -553,6 +553,39 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     TM_DEMO.db.EinsaetzeTM.forEach((x) => { if (x.fields.PersonLookupId0LookupId && !x.fields.SpesenBerechnet) x.fields.SpesenBerechnet = 77.35; });
     await ctrl.refresh(); return vor !== lies(); });
   ok("R15 die Auswertung rechnet die Wegspesen mit", ausw);
+  // Uhrzeit mit der Tastatur: Beginn tippen, mit Tab weiter, Ende tippen, ohne dazwischen zu warten
+  // Deutschschweizer Schreibweise der Uhrzeit (24 Stunden), wie im Browser der Anwender
+  const pAlt = p, kT = await browser.newContext({ locale: "de-CH", viewport: { width: 1440, height: 900 } }); p = await kT.newPage(); await p.goto(U); await p.waitForFunction(() => window.TMX && TMX.bereit, null, { timeout: 15000 });
+  const eT = await p.evaluate(() => { const x = state.enriched.einsaetze.find((y) => Number(y.id) === 1); TMX.calJump(1, h.toDateInput(x.datum)); return 1; }); await p.waitForTimeout(200);
+  // Tab so oft, bis das Feld verlassen ist: Ein Zeitfeld hat je nach Browser zwei oder drei Haltepunkte
+  const tabWeiter = async () => { await p.evaluate(() => { window.__feld = document.activeElement; }); for (let i = 0; i < 5; i++) { await p.keyboard.press("Tab"); if (await p.evaluate(() => document.activeElement !== window.__feld)) return; } };
+  n0 = await logLen(p); await p.locator(".tmx-time input").first().focus(); await p.keyboard.type("0915", { delay: 40 });
+  const beimTippen = (await logLen(p)) - n0; await tabWeiter(); const imEnde = await p.evaluate(() => document.activeElement === document.querySelectorAll(".tmx-time input")[1]);
+  await p.keyboard.type("1645", { delay: 40 }); await tabWeiter(); await p.waitForTimeout(500); await ruhe(p);
+  lg = (await logAb(p, n0)).filter((x) => x.method === "PATCH");
+  gleich("R16 Beginn und Ende hintereinander getippt: beide gespeichert, in einem Schritt, nichts während des Tippens", [beimTippen, imEnde, (await feld(p, "EinsaetzeTM", eT)).BeginnTM, (await feld(p, "EinsaetzeTM", eT)).EndeTM, lg.length], [0, true, "09:15", "16:45", 1]);
+  await p.locator(".tmx-time input").nth(1).fill("08:00"); await tabWeiter(); await p.waitForTimeout(400); await ruhe(p);
+  gleich("R17 Ende vor dem Beginn, Feld mit der Tastatur verlassen: Meldung, die alte Zeit steht wieder im Feld", [/nicht nach dem Beginn/.test(await meldung(p)), (await feld(p, "EinsaetzeTM", eT)).EndeTM, await p.locator(".tmx-time input").nth(1).inputValue()], [true, "16:45", "16:45"]);
+  await kT.close(); p = pAlt;
+  // Handy: Bedienung mit dem Finger
+  const { devices } = require("playwright");
+  const kH = await browser.newContext({ ...devices["iPhone 13"], locale: "de-CH" }), ph = await kH.newPage(); ph.fehler = [];
+  ph.on("pageerror", (e) => ph.fehler.push(e.message)); ph.on("console", (m) => { if (m.type() === "error") ph.fehler.push(m.text()); });
+  await ph.goto(U); await ph.waitForFunction(() => window.TMX && TMX.bereit, null, { timeout: 15000 });
+  const wege = [];
+  for (const [name, route] of [["Firmen", "firmen"], ["Projekte", "projekte"], ["Kalender", "planen"], ["Abrechnung", "abrechnen"], ["Übersicht", "uebersicht"]]) {
+    await ph.locator(".tm-bn-item:visible", { hasText: name }).first().tap(); await ph.waitForTimeout(150);
+    wege.push([await ph.evaluate(() => state.filters.route) === route, await ph.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 1)]); }
+  gleich("P1 Handy: alle fünf Bereiche mit dem Finger erreichbar, nichts ragt seitlich hinaus", wege, Array(5).fill([true, true]));
+  await ph.locator(".tm-bn-item:visible", { hasText: "Projekte" }).first().tap(); await ph.waitForTimeout(150);
+  await ph.locator(".tmx-ptab tbody tr, .tmx-prow, table tbody tr").first().tap(); await ph.waitForTimeout(250);
+  ok("P2 Handy: Tippen auf ein Projekt öffnet das Projekt", await ph.evaluate(() => !!document.querySelector(".pd-main") && !!state.selection.projektId));
+  await ph.evaluate(() => TMX.aktOpen({ firmaId: 7 })); await ph.waitForTimeout(150);
+  const fo = await ph.evaluate(() => { const m = document.querySelector(".tmx-modal"), b = document.getElementById("tmx-form-ok").getBoundingClientRect(), r = m.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth + 1, b.bottom <= innerHeight + 1 || m.scrollHeight > m.clientHeight || !!m.querySelector(".tmx-modal-b")]; });
+  gleich("P3 Handy: Formular passt in die Breite, «Speichern» ist erreichbar", fo, [true, true]);
+  await ph.locator('.tmx-modal-f .tmx-btn:has-text("Abbrechen")').tap(); await ph.waitForTimeout(150);
+  gleich("P4 Handy: keine Fehlermeldung des Browsers", ph.fehler, []);
+  await kH.close();
   await p.close();
 
   // Speicherprobe: spielt jede Schreibart durch und räumt wieder auf

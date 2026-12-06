@@ -78,10 +78,10 @@ Diese Punkte lassen sich nicht automatisch prüfen.
 
 | Nr. | Prüfung | Ab Stufe | Erwartung |
 |---|---|---|---|
-| H1 | Im Kalender eine Uhrzeit von Hand eintippen, zuerst in ein leeres Feld, dann eine bestehende Zeit überschreiben | 2 | Gespeichert wird erst beim Verlassen des Feldes |
+| H1 | Im Kalender Beginn und Ende von Hand eintippen, mit Tab von einem Feld zum anderen | 2 | Gespeichert wird einmal, sobald beide Felder verlassen sind. Im Chromium automatisch geprüft, von Hand nur noch in Edge und auf dem Handy |
 | H2 | Eine Abrechnung erstellen und das PDF öffnen | 2 | Das PDF entspricht dem der bestehenden App |
 | H3 | Excel-Export und Kalender-Export (.ics) öffnen | 1 | Dateien öffnen in Excel und Outlook |
-| H4 | Die App in Edge und auf dem Handy öffnen | 1 | Alle fünf Bereiche bedienbar |
+| H4 | Die App in Edge und auf dem Handy öffnen | 1 | Alle fünf Bereiche bedienbar. In der Grösse eines Handys mit Fingerbedienung automatisch geprüft, aber nur im Chromium |
 | H5 | Einen neuen Kontakt und eine Aktivität im Pilot erfassen, danach in der CRM-App ansehen | 2 | Beides erscheint dort richtig, mit Datum und Firma |
 | H6 | Einen mehrtägigen Einsatz im Kalender ansehen | 1 | Er steht am ersten Tag mit dem Umfang «n Tage», wie in der bestehenden App |
 | H7 | Projektplan eines grossen echten Projekts öffnen | 1 | Lesbar, seitlich verschiebbar |

@@ -136,12 +136,18 @@ X.calJump = (id, d) => { const c = X.cal; if (c.mode !== "woche") c.mode = "mona
 X.zusage = (id, feld) => { const k = feld === "lead" ? "ZusageLeadTM" : "ZusageCoLeadTM", war = U.ja(roh(id)[k]);
   return X.run(() => X.api.patchGeprueft(E, id, { [k]: war }, { [k]: !war }), war ? "Zusage steht wieder auf «geplant»." : "Zusage bestätigt."); };
 // Gespeichert wird beim Verlassen des Feldes, nicht bei jeder Ziffer: Sonst ginge eine halb getippte Uhrzeit an SharePoint.
-// Läuft noch ein Speichern (etwa des anderen Zeitfelds), wartet die Eingabe und wird danach gespeichert.
-X.zeit = (id, feld, v) => { if (X.laeuft) { setTimeout(() => X.zeit(id, feld, v), 250); return; }
-  const r = roh(id); if (!r || (r[feld] || "") === (v || "")) return; const b = feld === "BeginnTM" ? v : r.BeginnTM || "", e = feld === "EndeTM" ? v : r.EndeTM || "";
-  if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { X.msg("Bitte die Uhrzeit als Stunden und Minuten eingeben, zum Beispiel 08:30.", "error"); return void setTimeout(() => ctrl.render(), 0); }
-  if (b && e && e <= b) { X.msg("Das Ende liegt nicht nach dem Beginn. Die Uhrzeit wurde nicht gespeichert.", "error"); return void setTimeout(() => ctrl.render(), 0); }
-  return X.run(() => X.api.patchGeprueft(E, id, { [feld]: r[feld] }, { [feld]: v || null }), v ? "Uhrzeit gespeichert." : "Uhrzeit entfernt."); };
+// Beginn und Ende gehören zusammen: Gespeichert wird erst, wenn die Eingabe beide Felder verlassen hat, und dann in einem Schritt.
+// Sonst baute das Speichern des Beginns die Seite neu auf, während schon das Ende getippt wird, und diese Eingabe ginge verloren.
+const zOffen = {};
+X.zeit = (id, feld, v) => { (zOffen[id] = zOffen[id] || {})[feld] = v || "";
+  setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest(".tmx-time")) return; zSichern(id); }, 0); };
+const zSichern = (id) => { if (!zOffen[id]) return; if (X.laeuft) return void setTimeout(() => zSichern(id), 250); // läuft noch ein Speichern, wartet die Eingabe
+  const o = zOffen[id], r = roh(id), alt = {}, neu = {}; delete zOffen[id]; if (!r) return;
+  Object.keys(o).forEach((k) => { if ((r[k] || "") !== o[k]) { alt[k] = r[k]; neu[k] = o[k] || null; } }); if (!Object.keys(neu).length) return;
+  const b = "BeginnTM" in neu ? neu.BeginnTM || "" : r.BeginnTM || "", e = "EndeTM" in neu ? neu.EndeTM || "" : r.EndeTM || "";
+  if ([b, e].some((v) => v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v))) { X.msg("Bitte die Uhrzeit als Stunden und Minuten eingeben, zum Beispiel 08:30.", "error"); return void ctrl.render(); }
+  if (b && e && e <= b) { X.msg("Das Ende liegt nicht nach dem Beginn. Die Uhrzeit wurde nicht gespeichert.", "error"); return void ctrl.render(); }
+  return X.run(() => X.api.patchGeprueft(E, id, alt, neu), Object.values(neu).some(Boolean) ? "Uhrzeit gespeichert." : "Uhrzeit entfernt."); };
 X.assign = (id, pid) => X.run(async () => { await X.api.pruefe(E, id, { [FN.person_r]: "" });
   await X.api.lookup(E, id, { [FN.person_w]: pid }); if (X.feat.zusagen) await X.api.patch(E, id, { ZusageLeadTM: false }); },
   U.name(pid) + " ist zugeteilt." + (X.feat.zusagen ? " Die Zusage steht noch auf «geplant»." : ""));

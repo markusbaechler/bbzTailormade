@@ -138,7 +138,7 @@ Zwei unabhängige Durchsichten des Programms und ein Abgleich mit der CRM-App ha
 | Wurde ein Projekt gelöscht, blieben seine Pendenzen und Planschritte in SharePoint | Sie werden mitgelöscht |
 | Lange Spaltenlisten: Die App las nur die erste Seite der Antwort von Microsoft | Sie liest alle Seiten |
 | Ein Klick neben ein Formular liess einen halb angelegten Eintrag stehen | Jeder Weg, ein Formular zu schliessen, räumt ihn weg |
-| Eine zweite Uhrzeit, eingegeben während die erste speicherte, ging verloren | Sie wartet und wird danach gespeichert |
+| Beginn getippt, mit Tab weiter, Ende getippt: Das Speichern des Beginns baute die Seite neu auf, die Eingabe des Endes ging verloren | Beginn und Ende werden zusammen gespeichert, sobald die Eingabe beide Felder verlassen hat |
 | Während des Speicherns ging ein Klick unbemerkt verloren | Die Seite nimmt in dieser Zeit sichtbar keinen Klick an |
 | Planschritt: Eine Bezeichnung, die mit einem Datum beginnt, galt nach einer Änderung dahinter als unverändert | Nur Datumsfelder werden als Datum verglichen |
 | Lehnte SharePoint eine neue Person ab, fiel die Zusage trotzdem auf «geplant» zurück | Die Zusage bleibt, die App meldet den Fehler |
@@ -272,7 +272,7 @@ Aufruf: `python3 tools/build_pilot.py --demo <Ordner>` und danach `node tests/pr
 | F | Scrollen mit dem echten Mausrad in einem niedrigen Fenster und in Telefonbreite: Das Ende jeder neuen Seite ist erreichbar, auch bei 49 Projekten |
 | E | Darstellung in vier Breiten, keine Fehlermeldungen in der Konsole |
 
-Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 335 Prüfungen bestanden.
+Stand 6. Dezember 2026, nach der Vorbereitung des Go-Live: 341 Prüfungen bestanden. Dazu gehören das Eintippen der Uhrzeit mit der Tastatur und die Bedienung mit dem Finger in der Grösse eines Handys.
 
 **Nicht geprüft**
 
