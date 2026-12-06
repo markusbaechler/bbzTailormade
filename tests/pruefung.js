@@ -885,6 +885,19 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("W10 ein Klick im Pfad führt direkt zur Liste", await route(), "firmen");
   await p.evaluate(() => { TMX.go("uebersicht"); ctrl.openProjekt(42); }); await warte();
   gleich("W11 aus der Übersicht geöffnet: «Zurück» führt zur Übersicht", [await zurZiel(), await (async () => { await p.click("#tmx-zur"); await warte(); return route(); })()], ["Zurück zu: Übersicht", "uebersicht"]);
+  // Kalender aus einem Einsatz heraus: Reiter «Projekt» und «Alle Einsätze», die Einschränkung bleibt in jeder Ansicht
+  { const kx = await p.evaluate(() => { const x = TMX.u.einsaetze().find((x) => x.p && x.d); return { id: x.id, d: x.d, pid: x.p.id, titel: x.p.title, jahr: x.d.slice(0, 4) }; });
+    await p.evaluate((k) => TMX.calJump(k.id, k.d), kx); await warte(); await p.evaluate(() => TMX.calMode("jahr")); await warte();
+    const zaehl = () => p.evaluate((k) => { const es = TMX.u.einsaetze().filter((x) => x.d && x.d.slice(0, 4) === k.jahr); const txt = (document.querySelector('[data-kopf="k"]') || {}).textContent || "";
+      return { proj: es.filter((x) => x.p && x.p.id === k.pid).length, alle: es.length, kopf: Number((txt.match(/(\d+) Eins/) || [])[1]), tabs: [...document.querySelectorAll("#tmx-cal-proj button")].map((b) => b.textContent.replace(/\s+\d+$/, "").trim() + "|" + b.classList.contains("on")), nur: /nur /.test(txt) }; }, kx);
+    let z = await zaehl();
+    gleich("K20 aus einem Einsatz geöffnet zeigt der Kalender auch im Jahr nur dieses Projekt, mit Reitern «Projekt» und «Alle Einsätze»", [z.kopf, z.tabs, z.nur], [z.proj, [kx.titel + "|true", "Alle Einsätze|false"], true]);
+    await p.click("#tmx-cal-proj button:nth-child(2)"); await warte(); z = await zaehl();
+    gleich("K21 «Alle Einsätze» zeigt wieder alle, der Projekt-Reiter bleibt wählbar", [z.kopf, z.tabs], [z.alle, [kx.titel + "|false", "Alle Einsätze|true"]]);
+    await p.click("#tmx-cal-proj button:nth-child(1)"); await warte(); z = await zaehl();
+    gleich("K22 zurück auf das Projekt: wieder nur dessen Einsätze", z.kopf, z.proj);
+    await p.evaluate(() => { TMX.calAlle(); TMX.calMode("monat"); }); await warte();
+    gleich("K23 über die Navigation geöffnet hat der Kalender keinen Projekt-Reiter", await p.evaluate(() => [!!document.getElementById("tmx-cal-proj"), TMX.cal.proj]), [false, 0]); }
   await p.evaluate(() => { TMX.go("planen"); ctrl.openProjekt(41); }); await warte();
   gleich("W12 aus dem Kalender geöffnet: «Zurück» führt in den Kalender", [await zurZiel(), await (async () => { await p.click("#tmx-zur"); await warte(); return route(); })()], ["Zurück zu: Kalender", "planen"]);
 
