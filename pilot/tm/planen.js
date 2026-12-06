@@ -21,7 +21,7 @@ const card = (x, me) => {
     (x.lead ? '<span class="tmx-card-p">' + esc(namen(x)) + "</span>" : "") + (flag ? '<span class="tmx-card-f">' + flag + "</span>" : "") + "</button>";
 };
 
-const detail = (x) => {
+const detail = (x, imFenster) => {
   const F = X.feat, team = U.team();
   const person = (id, rolle, z, feld) => { const c = U.contact(id) || {};
     return '<div class="tmx-person"><div class="tmx-person-h">' + av(id, rolle === "Co-Lead" ? "co" : "") + "<div><b>" + esc(U.name(id)) + "</b><small>" + esc([rolle, c.funktion].filter(Boolean).join(" · ")) + "</small></div>" + (F.zusagen ? U.zBadge(z) : "") + "</div>" +
@@ -38,8 +38,18 @@ const detail = (x) => {
       team.filter((id) => id !== x.co).map((id) => '<button class="tmx-btn" onclick="TMX.assign(' + x.id + "," + id + ')">' + esc(U.name(id)) + "</button>").join("") + '</div><p style="margin-top:8px">Eine andere Person lässt sich über «Bearbeiten» wählen.</p></div>') +
     (x.co ? person(x.co, "Co-Lead", x.zC, "co") : "") +
     (F.zusagen ? '<div class="tmx-hint" style="padding:0">Die Zusage darf auch für eine Netzwerkpartnerin oder einen Netzwerkpartner erfasst werden, zum Beispiel nach einem Telefonat.</div>' : "") + "</div>" +
-    '<div class="tmx-dp-sec"><div class="tmx-btns"><button class="tmx-btn" onclick="ctrl.openEinsatzForm(' + x.id + ')">Bearbeiten</button><button class="tmx-btn" onclick="ctrl.openProjekt(' + (x.p ? x.p.id : 0) + ')">Zum Projekt</button></div></div>';
+    (imFenster ? "" : '<div class="tmx-dp-sec"><div class="tmx-btns"><button class="tmx-btn" onclick="ctrl.openEinsatzForm(' + x.id + ')">Bearbeiten</button><button class="tmx-btn" onclick="ctrl.openProjekt(' + (x.p ? x.p.id : 0) + ')">Zum Projekt</button></div></div>');
 };
+// Derselbe Einsatz als Fenster über der Seite, zum Beispiel im Projektplan: ansehen, zuteilen, Zusage und Uhrzeit ändern, ohne die Seite zu verlassen.
+X.einsatzShow = (id) => { const x = U.einsaetze().find((y) => y.id === Number(id)); if (!x) { if (X.eSicht) X.close(); return; }
+  X.form = null; X.eSicht = x.id;
+  X.modal('<div class="tmx-modal tmx-einsatz" role="dialog" aria-modal="true" aria-label="Einsatz"><div class="tmx-modal-h"><div><b>Einsatz vom ' + U.wt(x.d) + ", " + U.dmy(x.d) + "</b><small>" + esc(x.p ? x.p.title + " · " + x.p.firmaName : "") + '</small></div><button onclick="TMX.close()" aria-label="Schliessen">✕</button></div>' +
+    '<div class="tmx-modal-b">' + detail(x, true) + "</div>" +
+    '<div class="tmx-modal-f"><button class="tmx-btn" style="margin-right:auto" onclick="TMX.close();TMX.calJump(' + x.id + ",'" + x.d + '\')">Im Kalender zeigen</button><button class="tmx-btn" onclick="TMX.close()">Schliessen</button>' +
+    '<button class="tmx-btn pri" id="tmx-e-bearb" onclick="ctrl.openEinsatzForm(' + x.id + ')">Bearbeiten</button></div></div>');
+};
+// Nach einer Änderung zeigt das offene Fenster den neuen Stand
+X.after.push(() => { if (X.eSicht && document.querySelector(".tmx-einsatz")) X.einsatzShow(X.eSicht); });
 
 // ── Ansichten: Woche, Monat, Quartal, Jahr ─────────────────────────────
 const MODI = [["woche", "Woche"], ["monat", "Monat"], ["quartal", "Quartal"], ["jahr", "Jahr"]];
@@ -54,7 +64,7 @@ const bereich = (c) => { const a = U.pd(c.anchor), y = a.getFullYear(), m = a.ge
 const last = (es) => (es.length ? " n" + Math.min(es.length, 3) : "") + (es.some((x) => !x.lead) ? " open" : "");
 
 // Monat gross: jeder Einsatz mit Kunde (oben), Projekt und Namen (darunter)
-const monatGross = (y, m, tage, t, me) => { const first = tag1(y, m), lastD = tagL(y, m), start = U.montag(first), c = X.cal;
+const monatGross = (y, m, tage, t, me, alle) => { const first = tag1(y, m), lastD = tagL(y, m), start = U.montag(first), c = X.cal;
   const zeile = (x) => '<button class="tmx-ev' + (mit(x, me) ? " own" : "") + (x.lead ? (U.zOffen(x) ? " q" : "") : " open") + (c.sel === x.id ? " sel" : "") + '" onclick="TMX.calSel(' + x.id + ')" title="' + esc(satz(x)) + '">' +
     '<span class="f">' + esc(x.p ? x.p.firmaName : "") + '</span><span class="t">' + esc(x.p ? x.p.title : x.e.title || "") + '</span><span class="p">' + (x.lead ? esc(namen(x)) + (U.zOffen(x) ? " ?" : "") : "offen") + "</span></button>";
   let html = '<div class="tmx-mg"><div class="tmx-mg-h"><span class="kw">KW</span><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>';
@@ -63,7 +73,7 @@ const monatGross = (y, m, tage, t, me) => { const first = tag1(y, m), lastD = ta
     for (let i = 0; i < 7; i++) { const d = U.add(mo, i), es = tage.get(d) || [], out = d < first || d > lastD;
       html += '<div class="tmx-mc' + (out ? " out" : "") + (i > 4 ? " we" : "") + (d === t ? " today" : "") + (c.tag === d ? " sel" : "") + last(es) + '">' +
         '<button class="tmx-mc-d" onclick="TMX.calDay(\'' + d + '\')" aria-label="' + U.wt(d) + ", " + U.dmy(d) + ", " + zahlE(es.length) + '"><span>' + U.pd(d).getDate() + "</span></button>" +
-        es.slice(0, 3).map(zeile).join("") + (es.length > 3 ? '<button class="tmx-mc-mehr" onclick="TMX.calDay(\'' + d + '\')">+ ' + (es.length - 3) + " weitere</button>" : "") + "</div>"; }
+        (alle ? es : es.slice(0, 3)).map(zeile).join("") + (!alle && es.length > 3 ? '<button class="tmx-mc-mehr" onclick="TMX.calDay(\'' + d + '\')">+ ' + (es.length - 3) + " weitere</button>" : "") + "</div>"; }
     html += "</div>"; }
   return html + "</div>";
 };
@@ -80,7 +90,8 @@ const tagListe = (d, es, me) => '<div class="tmx-detail" id="tmx-cal-seite"><div
   '<div class="tmx-dp-sec tmx-tagliste">' + (es.length ? es.map((x) => card(x, me)).join("") : '<div class="tmx-hint" style="padding:0">Kein Einsatz an diesem Tag.</div>') + "</div>" +
   '<div class="tmx-dp-sec"><div class="tmx-btns"><button class="tmx-btn" onclick="TMX.calWoche(\'' + d + '\')">Woche anzeigen</button></div></div></div></div>';
 
-X.views.planen = () => {
+// Was der Kalender gerade zeigt: Zeitraum, Einsätze (nach gewählter Person) und die Darstellung dazu. Ansicht, Druck und Export lesen dasselbe.
+const lage = (alle) => {
   const c = X.cal, t = U.today(), me = U.me(); if (!c.anchor) c.anchor = t;
   const r = bereich(c), jeder = U.einsaetze(), all = jeder.filter(visible).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.beginn || "99") < (b.beginn || "99") ? -1 : 1);
   const tage = new Map(); all.forEach((x) => { if (!tage.has(x.d)) tage.set(x.d, []); tage.get(x.d).push(x); });
@@ -90,13 +101,18 @@ X.views.planen = () => {
     body = '<div class="tmx-week">' + [0, 1, 2, 3, 4, 5, 6].map((i) => { const d = U.add(r.von, i), es = tage.get(d) || [];
       return '<section class="tmx-day' + (d === t ? " today" : "") + '" aria-label="' + U.wt(d) + ", " + U.dmy(d) + '"><div class="tmx-day-h"><span class="wd">' + U.wt(d) + '</span><b class="dn">' + U.pd(d).getDate() + '</b><span class="mo">' + (d === t ? "heute" : U.monat(U.pd(d).getMonth()).slice(0, 3)) + "</span></div>" + es.map((x) => card(x, me)).join("") + "</section>"; }).join("") + "</div>" +
       (inRange.length ? "" : '<div class="tmx-empty">Keine Einsätze in dieser Woche.</div>');
-  } else if (c.mode === "monat") body = monatGross(r.y, r.m, tage, t, me);
+  } else if (c.mode === "monat") body = monatGross(r.y, r.m, tage, t, me, alle);
   else body = '<div class="tmx-mks ' + c.mode + '">' + Array.from({ length: c.mode === "jahr" ? 12 : 3 }, (_, i) => monatKlein(r.y, r.m + i, tage, t, c.mode)).join("") + "</div>";
   const leg = (cls, text) => '<span><i class="' + cls + '"></i>' + text + "</span>";
   // Legende: im Monat die Art der Einträge, in Quartal und Jahr die Anzahl je Tag. Schmale Fenster zeigen auch im Monat die Anzahl.
   const jeTag = "<span>Einsätze je Tag:</span>" + leg("k n1", "1") + leg("k n2", "2") + leg("k n3", "3 und mehr") + leg("k open", "Referent offen");
   const legende = c.mode === "woche" ? "" : klein ? '<div class="tmx-callegende">' + jeTag + "</div>"
     : '<div class="tmx-callegende breit">' + leg("e own", me ? "mit mir" : "eigene") + leg("e", "andere") + (X.feat.zusagen ? leg("e q", "Zusage offen (mit «?»)") : "") + leg("e open", "Referent offen") + '</div><div class="tmx-callegende schmal">' + jeTag + "</div>";
+  const wer = c.person ? (c.person === me ? "meine Einsätze" : "Einsätze von " + U.name(c.person)) : "";
+  return { c, t, me, r, jeder, all, tage, inRange, klein, body, legende, wer };
+};
+X.views.planen = () => {
+  const { c, t, me, r, jeder, all, tage, inRange, body, legende } = lage(false);
   // Personen als Knöpfe: nur wer im gezeigten Zeitraum einen Einsatz hat (als Lead oder Co-Lead), mit der Anzahl. Die eigene Person steht vorn.
   const imB = jeder.filter((x) => x.d >= r.von && x.d <= r.bis), zahl = new Map();
   imB.forEach((x) => [x.lead, x.co].filter(Boolean).forEach((id) => zahl.set(id, (zahl.get(id) || 0) + 1)));
@@ -111,7 +127,7 @@ X.views.planen = () => {
     '<div class="tmx-main"><div class="tmx-toolbar"><div><div class="tmx-title">' + r.titel + '</div><div class="tmx-meta">' + [r.zusatz, zahlE(inRange.length), c.person ? "nur " + (c.person === me ? "meine" : U.name(c.person)) : ""].filter(Boolean).join(" · ") + "</div></div>" +
       '<div class="tmx-tools"><div class="tmx-toggle" role="group" aria-label="Ansicht">' + MODI.map((m) => '<button class="' + (c.mode === m[0] ? "active" : "") + '" aria-pressed="' + (c.mode === m[0]) + '" onclick="TMX.calMode(\'' + m[0] + "')\">" + m[1] + "</button>").join("") + "</div>" +
       '<div class="tmx-nav3"><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(-1)" aria-label="Zurück">‹</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(0)">Heute</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(1)" aria-label="Weiter">›</button></div>' +
-      '<button class="tm-btn tm-btn-sm tm-btn-primary" data-action="new-einsatz" data-projekt-id="">+ Einsatz</button></div></div>' +
+      X.ausKnopf("tmx-cal-aus", "TMX.calAus(this)") + '<button class="tm-btn tm-btn-sm tm-btn-primary" data-action="new-einsatz" data-projekt-id="">+ Einsatz</button></div></div>' +
       wer + '<div class="tmx-body">' + body + legende + "</div></div>" +
     (sel ? '<div class="tmx-detail" id="tmx-cal-seite"><div class="tmx-dp-head"><span>Einsatz</span><button class="tmx-x" onclick="TMX.calSel(' + sel.id + ')" aria-label="Einzelheiten schliessen">✕</button></div><div class="tmx-dp-scroll">' + detail(sel) + "</div></div>"
       : c.tag ? tagListe(c.tag, tage.get(c.tag) || [], me) : "") +
@@ -119,6 +135,19 @@ X.views.planen = () => {
   // Schmale Fenster: die Einzelheiten stehen unter dem Kalender und werden herangeholt
   if (c.zeig) { c.zeig = false; const el = document.getElementById("tmx-cal-seite"); if (el && window.innerWidth < 900 && el.scrollIntoView) el.scrollIntoView({ block: "start" }); }
 };
+
+// ── Drucken und Export: genau der gezeigte Zeitraum, mit der gewählten Person ──
+const kopfzeile = (l) => [l.r.zusatz, zahlE(l.inRange.length), l.wer].filter(Boolean).join(" · ");
+X.calAus = (b) => { const l = lage(false), n = zahlE(l.inRange.length);
+  X.ausMenu(b, [["TMX.calDruck()", "drucken", "Drucken", l.r.titel + (l.wer ? ", " + l.wer : "") + ": Kalender und Liste."],
+    ["TMX.calExport()", "tabelle", "Excel-Liste", n + " im gezeigten Zeitraum, eine Zeile je Einsatz."],
+    ["TMX.calIcs()", "planen", "Outlook-Termine (.ics)", "Dieselben Einsätze zum Einlesen in Outlook."]]); };
+X.calDruck = () => { const l = lage(true), A = X.aus;
+  X.druck({ titel: "Kalender " + l.r.titel, unter: kopfzeile(l), quer: true, html: '<div class="tmx-druck-cal ' + l.c.mode + '">' + l.body + l.legende + "</div>" +
+    (l.inRange.length ? '<h2 class="tmx-druck-h">Einsätze im Zeitraum</h2>' + X.druckTab(A.eKopfDruck(true), l.inRange.map((x) => A.eZeileDruck(x, true))) : '<p class="tmx-druck-leer">Kein Einsatz in diesem Zeitraum.</p>') });
+};
+X.calExport = () => { const l = lage(false), A = X.aus; X.tabelle("Kalender " + l.r.titel + (l.wer ? " " + l.wer : ""), [{ name: "Einsätze", kopf: A.eKopf(true), zeilen: l.inRange.map((x) => A.eZeile(x, true)) }]); };
+X.calIcs = () => { const l = lage(false); X.icsDatei("Einsaetze " + l.r.titel, l.inRange.map((x) => x.e)); };
 
 const SCHRITT = { woche: 0, monat: 1, quartal: 3, jahr: 12 };
 X.calMode = (m) => { X.cal.mode = m; ctrl.render(); };

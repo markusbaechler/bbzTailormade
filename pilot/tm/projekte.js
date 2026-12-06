@@ -56,7 +56,7 @@ X.views.projekte = () => { const f = X.pl, js = [...new Set(state.enriched.proje
     '<div class="tmx-leiste"><input class="tmx-in tmx-suche" id="tmx-pl-q" type="search" placeholder="Projekt, Nummer oder Firma suchen" value="' + esc(f.q) + '" oninput="TMX.plSuche(this.value)" aria-label="Projekte durchsuchen">' +
       (js.length ? '<div class="tmx-chips tmx-jahre" role="group" aria-label="Jahr">' + chip("", "Alle Jahre") + js.map((j) => chip(j, j)).join("") + "</div>" : "") +
       '<div class="tmx-seg" role="group" aria-label="Status">' + seg("aktiv", "Aktive") + seg("archiviert", "Archivierte") + seg("alle", "Alle") + "</div>" +
-      '<button class="tmx-btn pri tmx-leiste-r" data-action="new-projekt">+ Neues Projekt</button></div>' +
+      '<div class="tmx-leiste-r tmx-btns">' + X.ausKnopf("tmx-liste-aus", "TMX.listeDruck()", "Drucken") + '<button class="tmx-btn pri" data-action="new-projekt">+ Neues Projekt</button></div></div>' +
     '<section class="tmx-dcard flush tmx-plkarte"><div class="tmx-plinfo"><b id="tmx-pl-n">' + k[0] + '</b> <span id="tmx-pl-sub">' + k[1] + '</span></div><div id="tmx-pl-body">' + liste(zs) + "</div></section></div></div>");
 };
 X.plSet = (k, v) => { X.pl[k] = v; ctrl.render(); };
@@ -66,14 +66,14 @@ X.plSort = (k) => { const f = X.pl; if (f.sort === k) f.ab = !f.ab; else { f.sor
 X.plSuche = (v) => { X.pl.q = v; const b = document.getElementById("tmx-pl-body"); if (!b) return; const zs = treffer(), k = kopf(zs); b.innerHTML = liste(zs);
   document.getElementById("tmx-pl-n").textContent = k[0]; document.getElementById("tmx-pl-sub").textContent = k[1]; };
 
-// Projektseite: Die Seitenspalte entfällt. Zurück führt zur Liste, Schwesterprojekte derselben Firma liegen einen Klick entfernt.
+// Projektseite: Die Seitenspalte entfällt. Der Rückweg steht in der Leiste über der Seite, Schwesterprojekte derselben Firma liegen einen Klick entfernt.
 const open1 = ctrl.openProjekt.bind(ctrl);
 ctrl.openProjekt = function (id) { state.ui.pdMobDetail = true; return open1(id); };
 X.after.push((r) => { if (r !== "projekt-detail") return;
   const p = U.proj(state.selection.projektId), hd = document.querySelector(".pd-proj-header"); if (!p || !hd || hd.querySelector(".tmx-pkopf")) return;
   const andere = state.enriched.projekte.filter((x) => x.id !== p.id && x.firmaLookupId && x.firmaLookupId === p.firmaLookupId && (!x.archiviert || p.archiviert)).sort(nachTitel);
   // Der Projektkopf klappt bei einem Klick die Kennzahlen ein. Die Knöpfe hier halten den Klick deshalb bei sich.
-  hd.insertAdjacentHTML("afterbegin", '<div class="tmx-pkopf"><button class="tmx-back" onclick="event.stopPropagation();TMX.go(\'projekte\')">← Alle Projekte</button>' +
+  if (andere.length) hd.insertAdjacentHTML("afterbegin", '<div class="tmx-pkopf">' +
     (andere.length ? '<span class="tmx-geschw"><span>Weitere Projekte von ' + esc(p.firmaName) + ":</span>" + andere.map((x) => '<button class="tmx-z blue tmx-ptag" onclick="event.stopPropagation();ctrl.openProjekt(' + x.id + ')">' + esc(x.title) + "</button>").join("") + "</span>" : "") + "</div>");
 });
 })();

@@ -20,6 +20,12 @@ X.icon = {
   laden: ic('<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/>'),
   abmelden: ic('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>'),
   pfeil: ic('<path d="M9 6l6 6-6 6"/>', 2),
+  mail: ic('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 5 8-5"/>'),
+  telefon: ic('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>'),
+  handy: ic('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'),
+  drucken: ic('<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>'),
+  tabelle: ic('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M3 15h18M9 4v16"/>'),
+  kopieren: ic('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
   haken: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.2)
 };
 const key = (b) => b.dataset.xroute || b.dataset.xgroup || b.dataset.route;

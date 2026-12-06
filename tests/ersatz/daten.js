@@ -11,7 +11,9 @@
     P(8, { Title: "Muster Versicherung AG", Adresse: "Beispielweg 12", PLZ: "8400", Ort: "Winterthur", Land: "Schweiz", Hauptnummer: "052 000 00 00", Kategorie: "Kunde", Klassifizierung: "B-Kunde", VIP: false }),
     P(9, { Title: "Alpen Logistik AG", Adresse: "Talstrasse 5", PLZ: "7000", Ort: "Chur", Land: "Schweiz", Hauptnummer: "081 000 00 00", Kategorie: "Kunde", Klassifizierung: "B-Kunde", VIP: false }),
     P(10, { Title: "Seeblick Hotels AG", Adresse: "Uferweg 3", PLZ: "9400", Ort: "Rorschach", Land: "Schweiz", Kategorie: "Kunde", Klassifizierung: "Akquisition", VIP: false }),
-    P(1, { Title: "bbz st.gallen", Ort: "St. Gallen", Land: "Schweiz", Kategorie: "Übrige", VIP: false })
+    P(1, { Title: "bbz st.gallen", Ort: "St. Gallen", Land: "Schweiz", Kategorie: "Übrige", VIP: false }),
+    P(11, { Title: "Druckwerk Ost GmbH", Adresse: "Industriestrasse 8", PLZ: "9200", Ort: "Gossau", Land: "Schweiz", Kategorie: "Lieferant", VIP: false }),
+    P(12, { Title: "Regionalbank Musterthal", Ort: "Herisau", Land: "Schweiz", VIP: false })
   ];
   const K = (id, nn, vn, fkt, firma, o) => P(id, Object.assign({ Title: nn, Vorname: vn, Funktion: fkt, FirmaLookupId: String(firma), Archiviert: false }, o || {}));
   const contacts = [
