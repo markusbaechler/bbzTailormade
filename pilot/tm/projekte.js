@@ -14,8 +14,9 @@ const jahre = X.pJahre = (p) => { const s = new Set();
   (p.einsaetze || []).concat(p.konzeintraege || []).forEach((e) => { const d = h.toDateInput(e.datum); if (d) s.add(d.slice(0, 4)); });
   const m = /\b(20\d\d)\b/.exec(p.projektNr || ""); if (m) s.add(m[1]);
   return [...s].sort(); };
-const stand = (p) => { const t = U.today(), alle = (p.einsaetze || []).filter((e) => !AUS.includes(e.einsatzStatus));
-  return { n: alle.length, done: alle.filter((e) => h.toDateInput(e.datum) < t).length, next: alle.map((e) => h.toDateInput(e.datum)).filter((d) => d >= t).sort()[0] || null, offen: X.abrStand(p).betrag }; };
+const stand = (p) => { const t = U.today(), alle = (p.einsaetze || []).filter((e) => !AUS.includes(e.einsatzStatus)), tag = (e) => h.toDateInput(e.datum);
+  const k = alle.filter((e) => tag(e) >= t).sort((a, b) => (tag(a) < tag(b) ? -1 : tag(a) > tag(b) ? 1 : 0))[0];
+  return { n: alle.length, done: alle.filter((e) => tag(e) < t).length, next: k ? tag(k) : null, nextT: k ? k.title || k.kategorie || "" : "", offen: X.abrStand(p).betrag }; };
 const imStatus = (p) => X.pl.status === "alle" || (X.pl.status === "archiviert") === !!p.archiviert;
 // Sortierung: ein Klick auf die Spalte. Projekte ohne kommenden Einsatz stehen bei «Nächster Einsatz» immer am Schluss.
 const ORD = {
@@ -30,21 +31,21 @@ const treffer = () => { const f = X.pl, q = f.q.trim().toLowerCase();
   if (f.ab) { zs.reverse(); if (f.sort === "next") zs.sort((a, b) => !a.s.next - !b.s.next); }
   return zs; };
 
-const leer = '<span class="tmx-mute">—</span>';
+// Eine Zeile in der Form der Übersicht: vorn die Kachel der Firma, dann Projekt mit Nummer, Fortschritt, nächster Einsatz, Betrag. Wo nichts ist, steht nichts.
 const zeile = (z, i, alle) => { const p = z.p, s = z.s, fn = p.firmaName || "Ohne Firma", fid = p.firmaLookupId;
-  // Nach Firma sortiert: der Firmenname steht beim ersten Projekt einer Firma kräftig, bei den folgenden zurückhaltend
+  // Nach Firma sortiert: Kachel und kräftiger Name stehen beim ersten Projekt einer Firma, bei den folgenden steht der Name zurückhaltend
   const wdh = X.pl.sort === "firma" && i > 0 && (alle[i - 1].p.firmaName || "Ohne Firma") === fn;
   return '<tr class="click' + (wdh ? " wdh" : "") + '" tabindex="0" role="link" data-pid="' + p.id + '" onclick="ctrl.openProjekt(' + p.id + ')" onkeydown="if(event.key===\'Enter\')ctrl.openProjekt(' + p.id + ')">' +
-    '<td class="firma">' + (fid ? '<button class="tmx-klink" title="Firma öffnen" onclick="event.stopPropagation();ctrl.openFirma(' + fid + ')" onkeydown="event.stopPropagation()">' + esc(fn) + "</button>" : esc(fn)) + "</td>" +
-    '<td class="titel"><b>' + esc(p.title) + "</b> <small>#" + esc(p.projektNr || p.id) + "</small>" + (p.archiviert ? ' <span class="tmx-z gray">archiviert</span>' : "") + "</td>" +
-    '<td class="anz">' + (s.n ? s.done + " von " + s.n : leer) + "</td>" +
-    '<td class="next">' + (s.next ? U.wt(s.next) + ", " + U.dmy(s.next) : leer) + "</td>" +
-    '<td class="num">' + (s.offen ? chf0(s.offen) : leer) + "</td></tr>"; };
+    '<td class="firma"><span class="tmx-zl">' + X.firmaKachel(fn) + '<span class="tmx-zl-t">' + (fid ? '<button class="tmx-klink" title="Firma öffnen" onclick="event.stopPropagation();ctrl.openFirma(' + fid + ')" onkeydown="event.stopPropagation()">' + esc(fn) + "</button>" : "<b>" + esc(fn) + "</b>") + "</span></span></td>" +
+    '<td class="titel"><span class="tmx-zl-t"><b>' + esc(p.title) + "</b><small>#" + esc(p.projektNr || p.id) + (p.archiviert ? ' <span class="tmx-z gray">archiviert</span>' : "") + "</small></span></td>" +
+    '<td class="anz">' + (s.n ? X.meter(s.done / s.n * 100, s.done + " von " + s.n + " Einsätzen durchgeführt") + "<small>" + s.done + " von " + s.n + " durchgeführt</small>" : "") + "</td>" +
+    '<td class="next">' + (s.next ? '<span class="tmx-zl-t"><b>' + U.wt(s.next) + ", " + U.dmy(s.next) + "</b>" + (s.nextT ? "<small>" + esc(s.nextT) + "</small>" : "") + "</span>" : "") + "</td>" +
+    '<td class="num">' + (s.offen ? "<b>" + chf0(s.offen) + "</b>" : "") + "</td></tr>"; };
 const liste = (zs) => { const f = X.pl;
   if (!zs.length) return '<div class="tmx-hint" style="padding:22px 20px">' + (state.enriched.projekte.some(imStatus) ? "Kein Projekt passt zu dieser Auswahl." : "Noch kein Projekt vorhanden.") + "</div>";
   const th = (k, t, cls) => '<th class="' + cls + '"' + (f.sort === k ? ' aria-sort="' + (f.ab ? "descending" : "ascending") + '"' : "") + '><button class="tmx-sortb' + (f.sort === k ? " on" : "") + '" onclick="TMX.plSort(\'' + k + '\')" title="Nach dieser Spalte sortieren">' + t +
     '<span aria-hidden="true">' + (f.sort === k ? (f.ab ? "↓" : "↑") : "") + "</span></button></th>";
-  return '<table class="tmx-table tmx-ptab"><thead><tr>' + th("firma", "Firma", "firma") + th("titel", "Projekt", "titel") + '<th class="anz">Einsätze durchgeführt</th>' + th("next", "Nächster Einsatz", "next") + th("offen", "Abzurechnen", "num") +
+  return '<table class="tmx-table tmx-ptab"><thead><tr>' + th("firma", "Firma", "firma") + th("titel", "Projekt", "titel") + '<th class="anz">Einsätze</th>' + th("next", "Nächster Einsatz", "next") + th("offen", "Abzurechnen", "num") +
     "</tr></thead><tbody>" + zs.map(zeile).join("") + "</tbody></table>"; };
 const kopf = (zs) => { const n = zs.length, f = new Set(zs.map((z) => z.p.firmaName || "")).size; return [n, (n === 1 ? "Projekt" : "Projekte") + (n ? " bei " + f + (f === 1 ? " Firma" : " Firmen") : "")]; };
 
@@ -52,12 +53,14 @@ X.views.projekte = () => { const f = X.pl, js = [...new Set(state.enriched.proje
   if (f.jahr && !js.includes(f.jahr)) f.jahr = "";
   const zs = treffer(), k = kopf(zs), seg = (v, t) => '<button class="' + (f.status === v ? "active" : "") + '" aria-pressed="' + (f.status === v) + '" onclick="TMX.plSet(\'status\',\'' + v + "')\">" + t + "</button>";
   const chip = (v, t) => '<button class="' + (f.jahr === v ? "on" : "") + '" aria-pressed="' + (f.jahr === v) + '" onclick="TMX.plSet(\'jahr\',\'' + v + "')\">" + t + "</button>";
+  // Zählzeile und Knöpfe gehören in den Seitenkopf (data-kopf), Suche und Filter in den Kopf der Karte
   ui.render('<div class="tmx-dash tmx-seite"><div class="tmx-dash-in">' +
-    '<div class="tmx-leiste"><input class="tmx-in tmx-suche" id="tmx-pl-q" type="search" placeholder="Projekt, Nummer oder Firma suchen" value="' + esc(f.q) + '" oninput="TMX.plSuche(this.value)" aria-label="Projekte durchsuchen">' +
+    '<div class="tmx-plinfo" data-kopf="k"><b id="tmx-pl-n">' + k[0] + '</b> <span id="tmx-pl-sub">' + k[1] + "</span></div>" +
+    '<div data-kopf="r" hidden>' + X.ausKnopf("tmx-liste-aus", "TMX.listeAus(this)") + '<button class="tmx-btn pri" data-action="new-projekt">+ Neues Projekt</button></div>' +
+    '<section class="tmx-dcard flush tmx-plkarte"><div class="tmx-leiste tmx-kleiste"><input class="tmx-in tmx-suche" id="tmx-pl-q" type="search" placeholder="Projekt, Nummer oder Firma suchen" value="' + esc(f.q) + '" oninput="TMX.plSuche(this.value)" aria-label="Projekte durchsuchen">' +
       (js.length ? '<div class="tmx-chips tmx-jahre" role="group" aria-label="Jahr">' + chip("", "Alle Jahre") + js.map((j) => chip(j, j)).join("") + "</div>" : "") +
-      '<div class="tmx-seg" role="group" aria-label="Status">' + seg("aktiv", "Aktive") + seg("archiviert", "Archivierte") + seg("alle", "Alle") + "</div>" +
-      '<div class="tmx-leiste-r tmx-btns">' + X.ausKnopf("tmx-liste-aus", "TMX.listeDruck()", "Drucken") + '<button class="tmx-btn pri" data-action="new-projekt">+ Neues Projekt</button></div></div>' +
-    '<section class="tmx-dcard flush tmx-plkarte"><div class="tmx-plinfo"><b id="tmx-pl-n">' + k[0] + '</b> <span id="tmx-pl-sub">' + k[1] + '</span></div><div id="tmx-pl-body">' + liste(zs) + "</div></section></div></div>");
+      '<div class="tmx-seg" role="group" aria-label="Status">' + seg("aktiv", "Aktive") + seg("archiviert", "Archivierte") + seg("alle", "Alle") + "</div></div>" +
+    '<div id="tmx-pl-body">' + liste(zs) + "</div></section></div></div>");
 };
 X.plSet = (k, v) => { X.pl[k] = v; ctrl.render(); };
 // Dieselbe Spalte noch einmal: Richtung umkehren. Beträge beginnen mit dem grössten.

@@ -124,8 +124,8 @@ X.views.planen = () => {
   const sel = all.find((x) => x.id === c.sel) || null;
   // Rechts steht ein gewählter Einsatz oder die Liste eines Tages
   ui.render('<div class="tmx-wrap"><div class="tmx-shell">' +
-    '<div class="tmx-main"><div class="tmx-toolbar"><div><div class="tmx-title">' + r.titel + '</div><div class="tmx-meta">' + [r.zusatz, zahlE(inRange.length), c.person ? "nur " + (c.person === me ? "meine" : U.name(c.person)) : ""].filter(Boolean).join(" · ") + "</div></div>" +
-      '<div class="tmx-tools"><div class="tmx-toggle" role="group" aria-label="Ansicht">' + MODI.map((m) => '<button class="' + (c.mode === m[0] ? "active" : "") + '" aria-pressed="' + (c.mode === m[0]) + '" onclick="TMX.calMode(\'' + m[0] + "')\">" + m[1] + "</button>").join("") + "</div>" +
+    '<div class="tmx-main"><div class="tmx-toolbar" data-kopf="weg"><div><div class="tmx-title" data-kopf="t">' + r.titel + '</div><div class="tmx-meta" data-kopf="k">' + [r.zusatz, zahlE(inRange.length), c.person ? "nur " + (c.person === me ? "meine" : U.name(c.person)) : ""].filter(Boolean).join(" · ") + "</div></div>" +
+      '<div class="tmx-tools" data-kopf="r"><div class="tmx-toggle" role="group" aria-label="Ansicht">' + MODI.map((m) => '<button class="' + (c.mode === m[0] ? "active" : "") + '" aria-pressed="' + (c.mode === m[0]) + '" onclick="TMX.calMode(\'' + m[0] + "')\">" + m[1] + "</button>").join("") + "</div>" +
       '<div class="tmx-nav3"><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(-1)" aria-label="Zurück">‹</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(0)">Heute</button><button class="tm-btn tm-btn-sm" onclick="TMX.calNav(1)" aria-label="Weiter">›</button></div>' +
       X.ausKnopf("tmx-cal-aus", "TMX.calAus(this)") + '<button class="tm-btn tm-btn-sm tm-btn-primary" data-action="new-einsatz" data-projekt-id="">+ Einsatz</button></div></div>' +
       wer + '<div class="tmx-body">' + body + legende + "</div></div>" +

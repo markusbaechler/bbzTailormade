@@ -33,7 +33,7 @@ body.tmx-mod {
   ::selection { background:#cfe2f7; }
 
   /* ── Rahmen ─────────────────────────────────────────────────────── */
-  .tm-view-root { height:100vh; }
+  .tm-view-root { height:calc(100vh - var(--kopf-h, 0px)); }
   .tm-auth-status { display:none; }
   .tmx-me { width:36px; height:36px; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; cursor:default; }
   .tm-global-message { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:400; max-width:min(560px, calc(100vw - 32px)); padding:12px 18px; border:none; border-radius:12px; box-shadow:var(--shadow-pop); font-size:14px; font-weight:600; }
@@ -317,7 +317,7 @@ body.tmx-mod {
 /* ── Breite Fenster: Leiste links, Ansichten als schwebende Flächen ── */
 @media (min-width:900px) {
   body.tmx-mod { padding-left:var(--rail-w); }
-  body.tmx-mod.tmx-leiste .tm-view-root { height:calc(100vh - 60px); }
+  body.tmx-mod .tm-view-root { height:calc(100vh - var(--kopf-h, 0px)); }
   body.tmx-mod {
     .tm-header { position:fixed; top:0; left:0; bottom:0; width:var(--rail-w); height:auto; flex-direction:column; align-items:center; background:var(--rail); border:none; padding:16px 0 14px; z-index:100; }
     .tm-header-left { width:62px; height:50px; padding:0; border:none; background:#fff; border-radius:14px; justify-content:center; flex-shrink:0; }
@@ -365,8 +365,7 @@ body.tmx-mod {
 
 /* ── Handy und schmale Fenster: Kopfzeile oben, Bereiche unten ── */
 @media (max-width:899px) {
-  body.tmx-mod .tm-view-root { height:calc(100vh - 52px - 60px); }
-  body.tmx-mod.tmx-leiste .tm-view-root { height:calc(100vh - 52px - 60px - 52px); }
+  body.tmx-mod .tm-view-root { height:calc(100vh - 52px - 60px - var(--kopf-h, 0px)); }
   body.tmx-mod {
     .tm-header { border-bottom:1px solid var(--line); }
     #tmx-capture { order:2; margin-left:auto; border:none; background:none; padding:0; height:auto; }
@@ -894,6 +893,147 @@ body.tmx-mod {
 
 /* VIP steht in der Firmenliste als kleine Marke neben dem Namen (der Filter dafür ist weg) */
 body.tmx-mod .fi-vip { display:inline-block; margin-left:5px; padding:1px 7px; border-radius:999px; background:#fdf1cf; color:#7a4f00; font-size:10.5px; font-weight:700; letter-spacing:.04em; vertical-align:1px; }
+
+/* ══ Ein Seitenkopf für alle Hauptseiten ══════════════════════════════════
+   Derselbe Aufbau wie auf der Übersicht: eine Zeile mit dem Stand, darunter der Titel in gleicher Grösse und an gleicher Stelle,
+   daneben die Unterseiten, rechts die Aktionen. Darunter beginnt auf jeder Seite auf gleicher Höhe die erste Karte. */
+body.tmx-mod #btn-export { display:none !important; }
+body.tmx-mod {
+  .tmx-sub.kopf { position:relative; height:auto; padding:10px 22px 2px; align-items:flex-end; flex-wrap:wrap; gap:8px 18px; }
+  /* Die Zeile über dem Titel liegt über der ganzen Breite: ihre Länge verschiebt weder Reiter noch Knöpfe */
+  .tmx-kopf-t { min-width:0; padding-top:calc(1.45 * 14px); }
+  .tmx-kopf-k { position:absolute; left:22px; right:22px; top:10px; height:1.45em; font-size:14px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tmx-kopf-k > * { display:inline; margin:0; padding:0; font-size:inherit; color:inherit; }
+  .tmx-kopf-k b { font:inherit; color:inherit; }
+  .tmx-kopf-k .tmx-btn.link { display:inline; min-height:0; padding:0; margin-left:6px; font-size:inherit; font-weight:600; color:var(--accent-mid); }
+  .tmx-kopf-k .tmx-btn.link:hover { text-decoration:underline; }
+  .tmx-sub.kopf .tmx-sub-l { display:block; font:800 30px/1.15 var(--font-display); letter-spacing:-.025em; margin:4px 0 0; white-space:nowrap; }
+  .tmx-kopf-r { margin-left:auto; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+  .tmx-kopf-r :is(.tmx-btn, .tm-btn) { min-height:38px; }
+  .tmx-kopf-r .tmx-fwahl { background:var(--surface); }
+  /* Die Seite darunter: 20 px bis zur ersten Karte, wie auf der Übersicht */
+  .tmx-seite { padding-top:20px; padding-bottom:22px; }
+}
+@media (min-width:900px) {
+  body.tmx-mod.tmx-kopfseite :is(.ei-shell, .kz-shell, .abr-shell, .fi-shell, .tmx-shell) { padding-top:20px; }
+}
+@media (max-width:899px) {
+  body.tmx-mod .tmx-sub.kopf { height:auto; padding:14px 14px 2px; gap:8px 10px; }
+  body.tmx-mod .tmx-sub.kopf .tmx-sub-l { display:block; font-size:24px; }
+  body.tmx-mod .tmx-kopf-k { left:14px; right:14px; top:14px; }
+  body.tmx-mod .tmx-sub.kopf > .tmx-seg { order:3; width:100%; margin-bottom:4px; }
+  body.tmx-mod .tmx-seite { padding-top:12px; }
+}
+
+/* ══ Eine Zeilensprache für alle Listen ══════════════════════════════════
+   Wie die Zeilen der Übersicht: vorn eine Kachel, dann eine kräftige Hauptzeile mit einer grauen Zeile darunter.
+   Wo nichts ist, steht nichts. Farbe als Fläche gibt es nur, wo etwas zu tun ist; ein Stand ist ein Punkt mit Text. */
+body.tmx-mod {
+  .tmx-zl { display:flex; align-items:center; gap:12px; min-width:0; }
+  .tmx-zl-t { display:flex; flex-direction:column; align-items:flex-start; gap:1px; min-width:0; }
+  .tmx-zl-t > b { max-width:100%; font-size:14px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; }
+  .tmx-zl-t > small, .tmx-zl-t > div { max-width:100%; font-size:12.5px !important; color:var(--ink-3) !important; margin:0 !important; overflow:hidden; text-overflow:ellipsis; }
+  .tmx-kachel { width:40px; height:40px; border-radius:11px; background:var(--accent-soft); color:var(--accent); font:700 13px/1 var(--font-display); letter-spacing:.03em; display:grid; place-items:center; flex:none; }
+  :is(.ei-tbl, .kz-tbl, .tmx-table) .tmx-date { width:42px; height:46px; border-radius:11px; } :is(.ei-tbl, .kz-tbl, .tmx-table) .tmx-date b { font-size:16px; }
+
+  /* Kopf der Karte: Suche und Filter. Die Felder sind ruhig, bis man sie braucht. */
+  :is(.ei-toolbar, .kz-toolbar, .abr-toolbar, .fi-toolbar), .tmx-kleiste { display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; min-height:0; padding:14px 20px; border-bottom:1px solid var(--line-soft); background:none; }
+  .tmx-fbar { flex:1 1 0; min-width:0; padding:0; gap:10px 12px; }
+  :is(.ei-toolbar, .kz-toolbar, .abr-toolbar, .fi-toolbar) { align-items:flex-start; }
+  :is(.ei-toolbar, .kz-toolbar, .abr-toolbar, .fi-toolbar) > div:not(.tmx-fbar) { margin-left:auto; min-height:38px; }
+  :is(.tmx-fbar, .tmx-kleiste) .tmx-suche { flex:1 1 200px; max-width:280px; width:auto; padding-left:36px; border-color:transparent; background:var(--canvas) no-repeat 12px 50% / 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2366758c' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E"); }
+  :is(.tmx-fbar, .tmx-kleiste) .tmx-suche:hover { border-color:var(--line); }
+  :is(.tmx-fbar, .tmx-kleiste) .tmx-suche:focus { background-color:var(--surface); border-color:var(--accent-mid); }
+
+  /* Spaltenköpfe: der Pfeil steht nur bei der Spalte, nach der sortiert ist; die übrigen zeigen ihn erst unter der Maus */
+  :is(.ei-tbl, .kz-tbl, .fi-tbl, .tmx-table) th { padding-top:12px; padding-bottom:10px; white-space:nowrap; }
+  .tmx-sorti { display:inline-block; width:12px; margin-left:2px; color:var(--accent-mid); font-size:12px; }
+  .tmx-sorti.frei { opacity:0; color:var(--ink-3); transition:opacity .12s; } th:hover .tmx-sorti.frei { opacity:.8; }
+  :is(.ei-th-active, .kz-th-active, .fi-th-active), th[aria-sort] { color:var(--ink) !important; }
+
+  /* Zeilen */
+  :is(.ei-tbl, .kz-tbl, .fi-tbl, .tmx-ptab) td { padding-top:11px; padding-bottom:11px; vertical-align:middle; }
+  :is(.ei-tbl, .kz-tbl, .fi-tbl) :is(td, th) { text-align:left; }
+  :is(.ei-tbl, .kz-tbl) :is(th, td):first-child { width:74px; padding-right:4px; }
+  :is(.ei-td-date, .kz-td-date) { line-height:0; }
+
+  /* Firmen */
+  .fi-tbl .fi-td-name { font-weight:400; }
+  .fi-tbl td:is(.fi-td-crm, .fi-td-kont, .fi-td-proj, .fi-td-next) { font-size:13.5px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+  .fi-tbl td.fi-td-kont.null { color:#a7b2c1; }
+  .fi-tbl .fi-dot-sig { width:8px; height:8px; margin:0 8px 1px 0; }
+  .fi-tbl .fi-vip { margin-left:6px; }
+  .fi-td-next .tmx-zl-t > b, .tmx-ptab td.next .tmx-zl-t > b { font-size:13.5px; font-weight:500; font-variant-numeric:tabular-nums; }
+
+  /* Projekte */
+  .tmx-ptab td.firma .tmx-klink { font-size:14px; font-weight:600; color:var(--ink); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tmx-ptab td.firma .tmx-klink:hover { color:var(--accent-mid); }
+  .tmx-ptab tr.wdh td.firma .tmx-kachel { visibility:hidden; } .tmx-ptab tr.wdh td.firma .tmx-klink { font-weight:400; color:var(--ink-3); }
+  .tmx-ptab td.titel small { display:block; margin:0; } .tmx-ptab td.titel small .tmx-z { margin-left:6px; }
+  .tmx-ptab td.anz small { display:block; font-size:12.5px; color:var(--ink-3); } .tmx-ptab td.anz .tmx-meter { margin:0 0 6px; }
+  .tmx-ptab td.num b { font-weight:600; color:var(--ink); }
+
+  /* Einsätze und Aufwand: das Etikett der Firma entfällt, sie steht als Text unter dem Projekt */
+  :is(.ei-firma-badge, .kz-firma-badge) { background:none !important; color:var(--ink) !important; padding:0; font-size:13.5px; font-weight:600; }
+  :is(.ei-td-proj, .kz-td-proj) { max-width:none; width:24%; }
+  :is(.ei-c1, .kz-c1) { font-weight:500; color:var(--ink); }
+  :is(.ei-td-person, .kz-td-person, .ei-td-ort, .kz-td-katdauer, .ei-td-muted, .kz-td-muted) { font-size:13.5px; color:var(--ink-2); }
+  .ei-person-name { color:var(--ink-2); }
+  /* Stand als Punkt mit Text. «Klärung nötig» bleibt eine Marke: dort ist etwas zu tun. */
+  :is(.ei-tbl, .kz-tbl) .tm-badge:not(.tm-badge-clarify) { background:none; padding:0; gap:8px; font-size:13.5px; font-weight:400; color:var(--ink-2); }
+  :is(.ei-tbl, .kz-tbl) .tm-badge:not(.tm-badge-clarify)::before { width:8px; height:8px; background:#b4bfcc; }
+  :is(.ei-tbl, .kz-tbl) .tm-badge:is(.tm-badge-planned, .tm-badge-planned-p, .tm-badge-billing)::before { background:var(--accent-mid); }
+  :is(.ei-tbl, .kz-tbl) .tm-badge:is(.tm-badge-done, .tm-badge-active)::before { background:#12a26f; }
+  :is(.ei-tbl, .kz-tbl) .tm-badge.tm-badge-open::before { background:#d38a00; }
+
+  /* Abrechnung und Auswertung: dieselben Kacheln */
+  .tmx-atab :is(th, td).dat { width:74px; padding-right:4px; line-height:0; }
+  :is(.tmx-atab, .tmx-awtab) td { padding-top:11px; padding-bottom:11px; }
+  :is(.tmx-atab, .tmx-awtab) .tmx-zl-t > small { display:block; }
+  /* Erstellte Abrechnungen: Zeilen statt Karten in der Karte */
+  .abr-kpis { padding:16px 20px 6px; }
+  .abr-cards { padding:4px 0 8px; gap:0; }
+  .abr-card { display:grid; grid-template-columns:42px minmax(0,1fr) 120px 130px 96px; align-items:center; column-gap:16px; padding:11px 20px; border:none; border-radius:0; border-bottom:1px solid var(--line-soft); box-shadow:none !important; }
+  .abr-card:last-child { border-bottom:none; }
+  .abr-card:hover { background:var(--hover); } .abr-card-sel { background:var(--accent-soft) !important; }
+  .abr-card > div, .abr-card-top > div:last-child { display:contents !important; }
+  .abr-card-top > div:first-child { grid-area:1 / 2; min-width:0; }
+  .abr-card-date { grid-area:1 / 1; line-height:0; }
+  .abr-card-betrag + div { grid-area:1 / 3; }
+  .abr-card-betrag { grid-area:1 / 4; text-align:right; font:600 14px var(--font-body); }
+  .abr-cd-toggle { grid-area:1 / 5; justify-self:end; font-size:12.5px; }
+  .abr-card > .abr-cd-body { display:block !important; grid-column:1 / -1; }
+}
+@media (min-width:900px) {
+  /* Die Karte ist so hoch wie ihr Inhalt, höchstens so hoch wie das Fenster: dann scrollt die Liste in der Karte, Kopf und Spaltenköpfe bleiben stehen */
+  body.tmx-mod :is(.ei-shell, .kz-shell, .abr-shell, .fi-shell) { align-items:flex-start; }
+  body.tmx-mod :is(.ei-main, .kz-main, .abr-main, .fi-main), body.tmx-mod :is(.ei-detail, .kz-detail, .abr-detail, .fi-detail) { max-height:100%; }
+  body.tmx-mod .tmx-seite:has(.tmx-plkarte) { overflow:hidden; }
+  body.tmx-mod .tmx-seite:has(.tmx-plkarte) .tmx-dash-in { height:100%; }
+  body.tmx-mod .tmx-plkarte { display:flex; flex-direction:column; min-height:0; max-height:100%; }
+  body.tmx-mod #tmx-pl-body { flex:1 1 auto; min-height:0; overflow:auto; border-radius:0 0 var(--r-panel) var(--r-panel); }
+  body.tmx-mod .tmx-ptab thead th { position:sticky; top:0; z-index:1; background:var(--surface); }
+  /* Feste Spaltenbreiten: die Spalten stehen auf jeder Seite ruhig, gleich wie viel Text in einer Zeile steht */
+  body.tmx-mod .fi-tbl { table-layout:fixed; width:100%; }
+  body.tmx-mod .fi-tbl .fi-td-name { width:auto; } body.tmx-mod .fi-tbl .fi-td-seg { width:13%; } body.tmx-mod .fi-tbl .fi-td-crm { width:17%; } body.tmx-mod .fi-tbl .fi-td-kont { width:9%; } body.tmx-mod .fi-tbl .fi-td-proj { width:11%; } body.tmx-mod .fi-tbl .fi-td-next { width:19%; }
+  body.tmx-mod .tmx-ptab { table-layout:fixed; }
+  body.tmx-mod .tmx-ptab :is(th, td).firma { width:27%; } body.tmx-mod .tmx-ptab :is(th, td).titel { width:auto; } body.tmx-mod .tmx-ptab :is(th, td).anz { width:17%; } body.tmx-mod .tmx-ptab :is(th, td).next { width:19%; } body.tmx-mod .tmx-ptab :is(th, td).num { width:12%; }
+}
+@media (max-width:899px) {
+  /* Telefon: dieselbe Karte wie bei «Alle Projekte» und auf der Übersicht. Die ganze Seite scrollt, Suche und Filter wandern mit nach oben weg. */
+  body.tmx-mod :is(.ei-shell, .kz-shell, .abr-shell, .fi-shell) { overflow:hidden auto; align-items:flex-start; padding:12px 14px 28px; }
+  body.tmx-mod :is(.ei-main, .kz-main, .abr-main, .fi-main) { flex:1 1 0; min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:var(--r-panel); box-shadow:var(--shadow); }
+  body.tmx-mod :is(.ei-tbl-wrap, .kz-tbl-wrap, .fi-tbl-wrap, .abr-cards) { flex:none; overflow:auto hidden; }
+  body.tmx-mod :is(.ei-toolbar, .kz-toolbar, .abr-toolbar, .fi-toolbar) { flex:none; }
+  body.tmx-mod :is(.ei-tbl, .kz-tbl) :is(th, td):first-child { padding-left:14px !important; }
+  body.tmx-mod :is(.ei-toolbar, .kz-toolbar, .abr-toolbar, .fi-toolbar), body.tmx-mod .tmx-kleiste { padding:12px 14px; }
+  body.tmx-mod .tmx-fbar { padding:0; }
+  body.tmx-mod .tmx-kleiste .tmx-suche { flex:1 1 100%; width:100%; }
+  body.tmx-mod .tmx-ptab td.firma .tmx-kachel, body.tmx-mod .tmx-ptab td.next small, body.tmx-mod .tmx-ptab td.titel small { display:none; }
+  body.tmx-mod .tmx-ptab td.next .tmx-zl-t { display:inline; } body.tmx-mod .tmx-ptab td.next .tmx-zl-t > b { font-size:inherit; font-weight:400; color:inherit; }
+  body.tmx-mod .abr-card { grid-template-columns:42px minmax(0,1fr) auto; row-gap:4px; padding:11px 14px; }
+  body.tmx-mod .abr-card-betrag { grid-area:1 / 3; } body.tmx-mod .abr-card-betrag + div { grid-area:2 / 3; justify-self:end; } body.tmx-mod .abr-cd-toggle { grid-area:2 / 2; justify-self:start; }
+}
 
 /* ── Druckansicht: ein Blatt über der App ── */
 .tmx-druck { position:fixed; inset:0; z-index:600; overflow:auto; background:#4b5868; padding:0 0 40px; }
