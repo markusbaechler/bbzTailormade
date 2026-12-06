@@ -323,11 +323,24 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   gleich("KA2 im Monat steht jeder Einsatz als Zeile am richtigen Tag (höchstens drei je Tag, der Rest als «weitere»)", await p.evaluate(() => { const m = {}; document.querySelectorAll(".tmx-mg .tmx-mc:not(.out)").forEach((c) => { const d = /calDay\('([^']+)'/.exec(c.querySelector(".tmx-mc-d").getAttribute("onclick"))[1], n = c.querySelectorAll(".tmx-ev").length, mehr = c.querySelector(".tmx-mc-mehr");
     if (n) m[d] = n + (mehr ? Number(/\d+/.exec(mehr.textContent)[0]) : 0); }); return m; }), mSoll);
   ok("KA2a ein Eintrag nennt Kunde, Projekt und Person", await p.evaluate(() => { const e = document.querySelector(".tmx-mg .tmx-ev"); return !!e && !!e.querySelector(".f").textContent && !!e.querySelector(".t").textContent && !!e.querySelector(".p").textContent && !!e.title; }));
-  gleich("KA3 Personen als Auswahlliste statt als Knopfreihe", await p.evaluate(() => [[...document.querySelectorAll("#tmx-cal-wer option")].map((o) => o.textContent).slice(0, 2), document.querySelectorAll("#tmx-cal-wer option").length === TMX.u.team().length + 1, document.querySelectorAll(".tmx-fchip, .tmx-filter").length]), [["Alle Personen", "Meine Einsätze"], true, 0]);
-  await p.selectOption("#tmx-cal-wer", "103"); await p.waitForTimeout(100);
-  const m103 = await tageSoll(iso(jj, mm, 1), iso(jj, mm + 1, 0), 103);
-  gleich("KA4 die Auswahl einer Person zeigt nur ihre Einsätze", [(await kal()).meta, await p.evaluate(() => document.querySelectorAll(".tmx-mg .tmx-mc:not(.out) .tmx-ev").length), await p.inputValue("#tmx-cal-wer")], [wort(summe(m103)) + " · nur Sara Vogt", summe(m103), "103"]);
-  await p.selectOption("#tmx-cal-wer", "0"); await p.waitForTimeout(100);
+  // Personen: unabhängig gezählt, wer im Zeitraum als Lead oder Co-Lead eingeteilt ist
+  const leuteSoll = (von, bis) => p.evaluate(([a, b]) => { const m = {}; state.enriched.einsaetze.forEach((e) => { const d = h.toDateInput(e.datum); if (["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus) || d < a || d > b) return;
+    [e.personLookupId, e.coPersonLookupId].filter(Boolean).forEach((id) => { m[id] = (m[id] || 0) + 1; }); }); return m; }, [von, bis]);
+  const chips = () => p.evaluate(() => [...document.querySelectorAll("#tmx-cal-wer button")].map((b) => [Number(b.dataset.id), Number(b.querySelector("small").textContent), b.getAttribute("aria-pressed") === "true", b.firstChild.textContent.trim()]));
+  const jeId = (cs) => Object.fromEntries(cs.slice(1).map((c) => [c[0], c[1]]));
+  const ich = await p.evaluate(() => TMX.u.me()), lSoll = await leuteSoll(iso(jj, mm, 1), iso(jj, mm + 1, 0)), c0 = await chips();
+  gleich("KA3 Personen als Knöpfe: «Alle» und nur, wer in diesem Monat einen Einsatz hat, je mit der Anzahl", [c0[0], jeId(c0), await p.evaluate(() => document.querySelectorAll("select#tmx-cal-wer").length)], [[0, summe(mSoll), true, "Alle"], lSoll, 0]);
+  ok("KA3a die eigene Person steht vorn und heisst «Meine», danach nach Anzahl Einsätze", (!lSoll[ich] || (c0[1][0] === ich && c0[1][3] === "Meine")) && c0.slice(lSoll[ich] ? 2 : 1).every((c, k, a) => !k || a[k - 1][1] >= c[1]) && Object.keys(lSoll).length >= 2, { c0, lSoll });
+  const wer = Number(Object.keys(lSoll).find((id) => Number(id) !== ich)), werName = await p.evaluate((id) => TMX.u.name(id), wer);
+  await p.click('#tmx-cal-wer button[data-id="' + wer + '"]'); await p.waitForTimeout(100);
+  const mWer = await tageSoll(iso(jj, mm, 1), iso(jj, mm + 1, 0), wer);
+  gleich("KA4 ein Klick auf eine Person zeigt nur ihre Einsätze", [(await kal()).meta, await p.evaluate(() => document.querySelectorAll(".tmx-mg .tmx-mc:not(.out) .tmx-ev").length), (await chips()).filter((c) => c[2]).map((c) => c[0])], [wort(summe(mWer)) + " · nur " + werName, Object.values(mWer).reduce((a, n) => a + Math.min(3, n), 0), [wer]]);
+  // Ein Monat ohne Einsätze: die gewählte Person bleibt stehen (mit 0), sonst steht niemand zur Wahl
+  await p.evaluate((d) => { TMX.cal.anchor = d; ctrl.render(); }, iso(jj + 3, 0, 15)); await p.waitForTimeout(100);
+  gleich("KA4a in einem Monat ohne Einsätze bleibt nur die gewählte Person stehen; ein zweiter Klick hebt die Auswahl auf, dann gibt es keine Knöpfe", [await chips(), await (async () => { await p.click('#tmx-cal-wer button[data-id="' + wer + '"]'); await p.waitForTimeout(100); return p.evaluate(() => [TMX.cal.person, !!document.getElementById("tmx-cal-wer")]); })()],
+    [[[0, 0, false, "Alle"], [wer, 0, true, werName]], [0, false]]);
+  await p.evaluate(() => TMX.calNav(0)); await p.waitForTimeout(100);
+  gleich("KA4b zurück im Monat stehen wieder alle Einsätze", [(await kal()).meta, (await chips())[0]], [wort(summe(mSoll)), [0, summe(mSoll), true, "Alle"]]);
   const einTag = Object.keys(mSoll).sort()[0];
   await p.click('.tmx-mg .tmx-mc-d[onclick*="' + einTag + '"]'); await p.waitForTimeout(100);
   gleich("KA5 ein Klick auf den Tag zeigt rechts seine Einsätze", await p.evaluate(() => [document.querySelectorAll("#tmx-cal-seite .tmx-tagliste .tmx-card").length, /\d\d\.\d\d\.\d{4}/.test(document.querySelector("#tmx-cal-seite .tmx-dp-head").textContent), document.querySelectorAll(".tmx-mg .tmx-mc.sel").length]), [mSoll[einTag], true, 1]);
@@ -348,6 +361,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.click('.tmx-toggle button:text-is("Jahr")'); await p.waitForTimeout(100);
   const jSoll = await tageSoll(jj + "-01-01", jj + "-12-31");
   gleich("KA9 Jahr: zwölf Monate auf einen Blick", [await kal(), await p.evaluate(() => document.querySelectorAll(".tmx-mk").length), await klein()], [{ titel: "Jahr " + jj, meta: wort(summe(jSoll)), modi: ["Woche", "Monat", "Quartal", "Jahr*"] }, 12, stufen(jSoll)]);
+  gleich("KA9a im Jahr stehen die Personen des ganzen Jahres zur Wahl", jeId(await chips()), await leuteSoll(jj + "-01-01", jj + "-12-31"));
   await p.click(".tmx-nav3 button >> nth=2"); await p.waitForTimeout(80);
   gleich("KA10 «weiter» blättert ein Jahr", (await kal()).titel, "Jahr " + (jj + 1));
   await p.click('.tmx-nav3 button:text-is("Heute")'); await p.click('.tmx-mk-h:has(b:text-is("März"))'); await p.waitForTimeout(100);
@@ -469,7 +483,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   await p.evaluate(() => TMX.pdSet("planauf")); await p.waitForTimeout(80);
   const planSoll = await p.evaluate(() => ({ e: state.enriched.einsaetze.filter((e) => e.projektLookupId === 41 && !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)).length,
     a: TM_DEMO.db.CRMTasks.filter((t) => { const c = TM_DEMO.db.CRMContacts.find((k) => String(k.id) === String(t.fields.NameLookupId)); return c && String(c.fields.FirmaLookupId) === "7" && !["erledigt", "geschlossen"].includes(String(t.fields.Status || "").toLowerCase()); }).length }));
-  gleich("L5a «Plan & Aufgaben» ohne die Liste für den Plan: die Einsätze auf der Zeitachse, ein Hinweis, keine Knöpfe zum Erfassen", await p.evaluate(() => { const b = document.getElementById("tmx-pp"); return [b.querySelectorAll(".tmx-plan-t .dot").length, /PlanElementeTM/.test(b.querySelector(".tmx-fehlt").textContent), b.querySelectorAll(".tmx-box-h .tmx-btn").length, /Arbeitspaket|Gate/.test(b.querySelector(".tmx-legend").textContent)]; }), [planSoll.e, true, 0, false]);
+  gleich("L5a «Plan & Aufgaben» ohne die Liste für den Plan: die Einsätze auf der Zeitachse, ein Hinweis, keine Knöpfe zum Erfassen", await p.evaluate(() => { const b = document.getElementById("tmx-pp"); return [b.querySelectorAll('.tmx-g-row[data-spur="Präsenz"] .tmx-g-e').length, b.querySelectorAll(".tmx-g-row[data-spur]").length, /PlanElementeTM/.test(b.querySelector(".tmx-fehlt").textContent), b.querySelectorAll(".tmx-box-h .tmx-btn").length, /Arbeitspaket|Gate/.test(b.querySelector(".tmx-legend").textContent)]; }), [planSoll.e, 1, true, 0, false]);
   gleich("L5b ohne die Liste für Pendenzen: die offenen Aufgaben beim Kunden, mit Hinweis", await p.evaluate(() => { const b = document.getElementById("tmx-pa"); return [b.querySelector(".tmx-box-h b").textContent, b.querySelectorAll(".tmx-taskrow").length, /ProjektaufgabenTM/.test(b.querySelector(".tmx-fehlt").textContent), !!document.getElementById("tmx-a-titel")]; }), ["Aufgaben beim Kunden", planSoll.a, true, false]);
   ok("L5c es gibt in der Prüfung etwas zu sehen", planSoll.e > 0 && planSoll.a > 0, planSoll);
   await p.click("#tmx-pa .tmx-box-h .tmx-btn.pri"); await p.waitForTimeout(80);
@@ -539,6 +553,127 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
   const zAlt = await alt.evaluate(zahlen); await alt.close();
   ok("N1 Projekte, Einsätze, Aufwand und Abrechnungen rechnen in beiden Fassungen gleich", zPilot === zAlt && JSON.parse(zAlt).e.length === 19 && JSON.parse(zAlt).p.length === 5, { pilot: zPilot.length, alt: zAlt.length });
 
+  // ═══ G. Filterleiste oben, ein Raster für alle Seiten, Projektplan als Zeitachse ═════════
+  console.log("G. Filterleiste, Raster und Projektplan");
+  { // eigener Block: die Namen hier stossen nicht mit denen der anderen Teile zusammen
+  p = await oeffne("");
+  const leiste = () => p.evaluate(() => { const b = document.getElementById("tmx-fbar"), sicht = (e) => !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0; if (!b) return null;
+    return { suche: sicht(b.querySelector("input[data-search-key]")), chips: [...b.querySelectorAll(".tmx-jahre button")].map((x) => x.textContent), seg: [...b.querySelectorAll(".tmx-seg button")].map((x) => x.textContent), wahl: [...b.querySelectorAll(".tmx-fwahl")].map((l) => l.querySelector("span").textContent + ":" + (l.querySelectorAll("option").length - 1)),
+      weg: !!b.querySelector(".tmx-fweg"), neu: (b.querySelector(".tmx-leiste-r") || { textContent: "" }).textContent.trim(), titel: (b.querySelector(".tmx-sub-l") || { textContent: "" }).textContent,
+      spalte: [...document.querySelectorAll(".ei-sidebar, .kz-sidebar, .abr-sidebar, .fi-sidebar")].some(sicht), alt: [...document.querySelectorAll(".ei-title, .kz-title, .abr-title, .fi-title, .ei-mob-filter-btn, .kz-mob-filter-btn, .abr-mob-filter-btn, .fi-mob-chips")].some(sicht) }; });
+  const zeilenN = (sel) => p.evaluate((q) => document.querySelectorAll(q).length, sel), EZ = 'tr[data-action="select-einsatz"]';
+  await p.evaluate(() => ctrl.navigate("einsaetze")); await p.waitForTimeout(120);
+  const eSoll = await p.evaluate(() => { const es = state.enriched.einsaetze, fn = (e) => (state.enriched.projekte.find((x) => x.id === e.projektLookupId) || {}).firmaName || "", j = (e) => String(new Date(e.datum).getFullYear());
+    return { jahre: [...new Set(es.map(j))].sort(), firmen: new Set(es.map(fn).filter(Boolean)).size, leute: new Set(es.flatMap((e) => [e.personName, e.coPersonName]).filter((n) => n && n !== "—")).size, abr: state.choices.einsatzAbrechnung.length, n: es.length, firma: fn(es[0]), nFirma: es.filter((e) => fn(e) === fn(es[0])).length,
+      nJahr: es.filter((e) => j(e) === j(es[0])).length, jahr: j(es[0]), nSuche: es.filter((e) => [e.title, e.projektTitle, e.personName, fn(e)].some((t) => String(t || "").toLowerCase().includes("modul"))).length }; });
+  let l1 = await leiste();
+  gleich("FL1 Einsätze: keine Spalte links, die Filter stehen als Leiste über der Liste", [l1.spalte, l1.alt, l1.suche, l1.chips[0], l1.chips.slice(1).sort(), l1.wahl, l1.weg, l1.neu], [false, false, true, "Alle Jahre", eSoll.jahre, ["Firma:" + eSoll.firmen, "Person:" + eSoll.leute, "Status:4", "Abrechnung:" + eSoll.abr], false, "+ Einsatz"]);
+  await p.selectOption('#tmx-fbar select[data-fwahl="firma"]', eSoll.firma); await p.waitForTimeout(120);
+  gleich("FL2 die Auswahl einer Firma filtert die Liste, ist hervorgehoben und lässt sich löschen", [await zeilenN(EZ), await p.evaluate(() => state.filters.einsaetze.firma), await p.evaluate(() => document.querySelector('#tmx-fbar select[data-fwahl="firma"]').closest(".tmx-fwahl").classList.contains("on")), (await leiste()).weg, await p.inputValue('#tmx-fbar select[data-fwahl="firma"]')], [eSoll.nFirma, eSoll.firma, true, true, eSoll.firma]);
+  await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
+  gleich("FL3 «Filter löschen» zeigt wieder alle Einsätze", [await zeilenN(EZ), (await leiste()).weg], [eSoll.n, false]);
+  await p.click('#tmx-fbar .tmx-jahre button:text-is("' + eSoll.jahr + '")'); await p.waitForTimeout(120);
+  gleich("FL4 ein Jahr als Knopf: ein Klick filtert, ein zweiter hebt es wieder auf", [await zeilenN(EZ), await p.evaluate(() => document.querySelector("#tmx-fbar .tmx-jahre button.on").textContent), await (async () => { await p.click("#tmx-fbar .tmx-jahre button.on"); await p.waitForTimeout(120); return [await zeilenN(EZ), await p.evaluate(() => document.querySelector("#tmx-fbar .tmx-jahre button.on").textContent)]; })()], [eSoll.nJahr, eSoll.jahr, [eSoll.n, "Alle Jahre"]]);
+  await p.click("#tmx-fbar input[data-search-key]"); await p.keyboard.type("Modul", { delay: 25 }); await p.waitForTimeout(500);
+  gleich("FL5 die Suche filtert beim Tippen, der Cursor bleibt im Feld", [await zeilenN(EZ), await p.evaluate(() => { const a = document.activeElement; return [a.dataset.searchKey, a.value, !!a.closest("#tmx-fbar")]; })], [eSoll.nSuche, ["einsaetze.search", "Modul", true]]);
+  ok("FL5a es gibt in der Prüfung etwas zu suchen", eSoll.nSuche > 0 && eSoll.nSuche < eSoll.n && eSoll.nFirma < eSoll.n, eSoll);
+  await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
+  await p.click(EZ + " >> nth=0"); await p.waitForTimeout(120);
+  ok("FL6 ein Klick auf eine Zeile zeigt rechts die Einzelheiten, wie bisher", await p.evaluate(() => { const d = document.querySelector(".ei-detail"); return !!d && d.getBoundingClientRect().width > 200 && !!d.querySelector(".ei-dp-title"); })); await p.evaluate(() => TMX.deselect());
+  await p.click("#tmx-fbar .tmx-leiste-r"); await p.waitForTimeout(120);
+  ok("FL7 «+ Einsatz» in der Leiste öffnet das bestehende Formular", await p.evaluate(() => !!document.getElementById("einsatz-form"))); await p.evaluate(() => ctrl.closeModal());
+
+  await p.evaluate(() => ctrl.navigate("konzeption")); await p.waitForTimeout(120); l1 = await leiste();
+  const kSoll = await p.evaluate(() => { const ks = state.enriched.konzeption, k = ks[0].kategorie; return { n: ks.length, kat: k, nKat: ks.filter((x) => x.kategorie === k).length, kats: new Set(ks.map((x) => x.kategorie).filter(Boolean)).size }; }), KZ = 'tr[data-action="kz-select"]';
+  gleich("FL8 Aufwand: dieselbe Leiste, keine Spalte links", [l1.spalte, l1.alt, l1.suche, l1.chips[0], l1.wahl.map((w) => w.split(":")[0]), l1.wahl[0], l1.neu, await zeilenN(KZ)], [false, false, true, "Alle Jahre", ["Kategorie", "Firma", "Person", "Verrechenbar", "Abrechnung"], "Kategorie:" + kSoll.kats, "+ Aufwand", kSoll.n]);
+  await p.selectOption('#tmx-fbar select[data-fwahl="kategorie"]', kSoll.kat); await p.waitForTimeout(120);
+  gleich("FL9 Aufwand: die Auswahl einer Kategorie filtert die Liste", [await zeilenN(KZ), await p.evaluate(() => state.filters.konzeption.kategorie)], [kSoll.nKat, kSoll.kat]);
+  await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
+
+  await p.evaluate(() => ctrl.navigate("firmen")); await p.waitForTimeout(120); l1 = await leiste();
+  const fSoll = await p.evaluate(() => { const fs2 = state.data.firms; return { n: document.querySelectorAll('tr[data-action="fi-select"]').length, a: fs2.filter((f) => f.klassifizierung === "A-Kunde").length, kl: [...new Set(fs2.map((f) => f.klassifizierung).filter(Boolean))].sort() }; }), FZ = 'tr[data-action="fi-select"]';
+  gleich("FL10 Firmen: Titel, Suche und Filter in einer Zeile, keine Spalte links", [l1.spalte, l1.alt, l1.titel, l1.suche, l1.seg, l1.chips.slice(0, -1).sort(), l1.chips[l1.chips.length - 1], l1.neu], [false, false, "Firmen", true, ["Alle Firmen", "Tailormade-Projekte", "CRM-Aktivitäten/Aufgaben"], fSoll.kl, "Nur VIP", "+ Firma"]);
+  await p.click('#tmx-fbar .tmx-jahre button:text-is("A-Kunde")'); await p.waitForTimeout(120);
+  gleich("FL11 Firmen: ein Klick auf «A-Kunde» filtert, «Filter löschen» zeigt wieder alle", [await zeilenN(FZ), await p.evaluate(() => state.filters.firmen.klassifizierung), await (async () => { await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120); return zeilenN(FZ); })()], [fSoll.a, "A-Kunde", fSoll.n]);
+  await p.click('#tmx-fbar .tmx-jahre button:text-is("Nur VIP")'); await p.waitForTimeout(120);
+  ok("FL12 Firmen: «Nur VIP» zeigt nur VIP-Kunden und lässt sich mit einem zweiten Klick aufheben", await p.evaluate((n) => { const z = [...document.querySelectorAll('tr[data-action="fi-select"]')]; return z.length > 0 && z.length < n && z.every((t) => /VIP/.test(t.textContent)) && state.filters.firmen.vip === "ja"; }, fSoll.n) && await (async () => { await p.click('#tmx-fbar .tmx-jahre button:text-is("Nur VIP")'); await p.waitForTimeout(120); return (await zeilenN(FZ)) === fSoll.n; })());
+  await p.click('#tmx-fbar .tmx-seg button:text-is("Tailormade-Projekte")'); await p.waitForTimeout(120);
+  gleich("FL13 Firmen: «Tailormade-Projekte» zeigt die Firmen mit Projekt", [await zeilenN(FZ), await p.evaluate(() => document.querySelector("#tmx-fbar .tmx-seg button.active").textContent)], [await p.evaluate(() => new Set(state.enriched.projekte.filter((x) => x.firmaLookupId).map((x) => x.firmaLookupId)).size), "Tailormade-Projekte"]);
+  await p.click('#tmx-fbar .tmx-seg button:text-is("Alle Firmen")'); await p.waitForTimeout(120);
+  await p.click(FZ + " >> nth=0"); await p.waitForTimeout(150);
+  gleich("FL14 ein Klick auf eine Firma öffnet weiterhin direkt die Firmenseite", await p.evaluate(() => state.filters.route), "firma-detail");
+
+  await p.evaluate(() => ctrl.navigate("abrechnungen")); await p.waitForTimeout(120); l1 = await leiste();
+  const aSoll = await p.evaluate(() => { const as = state.enriched.abrechnungen; return { n: as.length, bezahlt: as.filter((a) => a.status === "bezahlt").length }; }), AZ = "[data-action='abr-select']";
+  gleich("FL15 erstellte Abrechnungen: dieselbe Leiste, keine Spalte links", [l1.spalte, l1.alt, l1.suche, l1.chips[0], l1.wahl.map((w) => w.split(":")[0]), await zeilenN(AZ)], [false, false, true, "Alle Jahre", ["Firma", "Status"], aSoll.n]);
+  await p.selectOption('#tmx-fbar select[data-fwahl="status"]', "bezahlt"); await p.waitForTimeout(120);
+  gleich("FL16 erstellte Abrechnungen: der Status filtert die Karten", [await zeilenN(AZ), aSoll.bezahlt > 0 && aSoll.bezahlt < aSoll.n], [aSoll.bezahlt, true]);
+  await p.click("#tmx-fbar .tmx-fweg"); await p.waitForTimeout(120);
+
+  // Ein Raster: Der Inhalt jeder Seite beginnt bündig mit dem Seitentitel und reicht bis zum rechten Rand
+  const kante = (sel) => p.evaluate((q) => { const e = [...document.querySelectorAll(q)].find((x) => x.getBoundingClientRect().width > 0); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }, sel);
+  const raster = [];
+  for (const [name, fn, titel, inhalt] of [["Übersicht", () => TMX.go("uebersicht"), ".tmx-dash-h", ".tmx-start .tmx-dgrid"], ["Firmen", () => ctrl.navigate("firmen"), "#tmx-fbar .tmx-sub-l", ".fi-main"], ["Firmenseite", () => ctrl.openFirma(7), ".fd-back", ".fd-next-banner"],
+    ["Alle Projekte", () => ctrl.navigate("projekte"), "#tmx-sub .tmx-sub-l", ".tmx-plkarte"], ["Einsätze", () => ctrl.navigate("einsaetze"), "#tmx-sub .tmx-sub-l", ".ei-main"], ["Aufwand", () => ctrl.navigate("konzeption"), "#tmx-sub .tmx-sub-l", ".kz-main"],
+    ["Auswertung", () => ctrl.navigate("auswertung"), "#tmx-sub .tmx-sub-l", ".tmx-umsatz"], ["Projekt", () => ctrl.openProjekt(41), ".tmx-back", ".tmx-ogrid"], ["Kalender", () => TMX.go("planen"), ".tmx-main", ".tmx-main"],
+    ["Abzurechnen", () => ctrl.navigate("abrechnen"), "#tmx-sub .tmx-sub-l", ".tmx-dash-in > *"], ["Erstellt", () => ctrl.navigate("abrechnungen"), "#tmx-sub .tmx-sub-l", ".abr-main"]]) {
+    await p.evaluate(fn); await p.waitForTimeout(150); const t = await kante(titel), c = await kante(inhalt);
+    if (!t || !c || t[0] !== 110 || c[0] !== 110 || c[1] !== 1418) raster.push(name + " " + JSON.stringify([t, c])); }
+  gleich("RA1 jede Seite beginnt 22 px neben der Navigation und endet 22 px vor dem Fensterrand (1440 px)", raster, []);
+  await p.evaluate(() => ctrl.navigate("auswertung")); await p.waitForTimeout(120);
+  ok("RA2 Auswertung: der Umsatz steht über die ganze Breite, Summe links, Aufteilung rechts", await p.evaluate(() => { const u = document.querySelector(".tmx-umsatz").getBoundingClientRect(), l = document.querySelector(".tmx-umsatz .u-l").getBoundingClientRect(), r = document.querySelector(".tmx-umsatz .u-r").getBoundingClientRect(); return u.width > 1200 && r.left > l.right && Math.abs(l.top - r.top) < 30 && document.querySelectorAll(".tmx-umsatz .tmx-leg").length === 3; }));
+
+  // Projektplan als Zeitachse: eine Zeile je Spur, nicht je Einsatz
+  await p.evaluate(() => { TMX.pdNext = "planauf"; ctrl.openProjekt(41); }); await p.waitForTimeout(200);
+  const pSoll = await p.evaluate(() => { const es = state.enriched.einsaetze.filter((e) => e.projektLookupId === 41 && !["abgesagt", "abgesagt-chf"].includes(e.einsatzStatus)), ss = TMX.d.schritte.filter((s) => s.ProjektId === 41);
+    return { e: es.length, tage: es.map((e) => Number(h.toDateInput(e.datum).slice(8))).sort((a, b) => a - b), mitD: ss.filter((s) => s.Beginn).length, ohneD: ss.filter((s) => !s.Beginn).length, zeilen: new Set(ss.filter((s) => s.Beginn).map((s) => s.Spur)).size + (es.length ? 1 : 0), wartet: ss.filter((s) => !s.AbgeschlossenAm && (s.WartetAufText || s.AntwortZugesagtAm)).length }; });
+  const planIst = () => p.evaluate(() => { const b = document.getElementById("tmx-pp"); return { e: b.querySelectorAll('.tmx-g-row[data-spur="Präsenz"] .tmx-g-e').length, tage: [...b.querySelectorAll(".tmx-g-e")].map((x) => Number(x.textContent)).sort((a, c) => a - c), mitD: b.querySelectorAll(".tmx-g-s").length, ohneD: b.querySelectorAll(".tmx-g-ohne button").length, zeilen: b.querySelectorAll(".tmx-g-row[data-spur]").length, wartet: b.querySelectorAll(".tmx-g-w").length }; });
+  gleich("PL1 Projektplan: eine Zeile je Spur, alle Einsätze in der Zeile «Präsenz» mit ihrem Tag, Schritte ohne Datum und offene Rückmeldungen darunter", await planIst(), pSoll);
+  ok("PL1a es gibt in der Prüfung etwas zu sehen", pSoll.e >= 4 && pSoll.mitD >= 4 && pSoll.ohneD >= 1 && pSoll.wartet >= 1 && pSoll.zeilen >= 4, pSoll);
+  // Überdeckt sich etwas? Stimmt die Lage auf der Achse?
+  const planLage = () => p.evaluate(() => { const g = document.querySelector(".tmx-gantt"), r = (e) => e.getBoundingClientRect(), mx = (e) => { const b = r(e); return b.left + b.width / 2; }, t = TMX.u.today(), heute = g.querySelector(".tmx-g-netz .heute"), hx = mx(heute), jetzt = r(g.querySelector(".tmx-g-ax .jetzt"));
+    const ps = [...g.querySelectorAll(".tmx-g-e, .tmx-g-s")].map(r), ax = [...g.querySelectorAll(".tmx-g-ax span")].map((x) => r(x).width), gr = r(g), lw = r(g.querySelector(".tmx-g-l")).width;
+    return { ueberdeckt: ps.some((a, i) => ps.some((b, k) => k > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)),
+      lage: hx >= jetzt.left && hx <= jetzt.right && [...g.querySelectorAll(".tmx-g-e")].every((b) => { const d = /'(\d{4}-\d\d-\d\d)'/.exec(b.getAttribute("onclick"))[1]; return d === t ? Math.abs(mx(b) - hx) < 3 : d < t ? mx(b) < hx : mx(b) > hx; }),
+      monate: ax.length, schmal: Math.round(Math.min(...ax)), hoehe: Math.round(gr.height), schiebbar: g.scrollWidth > g.clientWidth + 50, heuteSichtbar: r(heute).left > gr.left + lw && r(heute).right < gr.right, passt: g.scrollWidth <= g.clientWidth + 1 }; });
+  let pl = await planLage();
+  gleich("PL2 kurzes Projekt: nichts überdeckt sich, die Lage auf der Achse stimmt, die Achse passt ohne Schieben in die Karte", [pl.ueberdeckt, pl.lage, pl.passt, pl.monate >= 4, pl.heuteSichtbar], [false, true, true, true, true]);
+  await p.evaluate(() => document.querySelector(".tmx-g-s").click()); await p.waitForTimeout(100);
+  gleich("PL3 ein Klick auf einen Schritt öffnet ihn zum Bearbeiten", await p.evaluate(() => (document.querySelector(".tmx-modal-h b") || {}).textContent), "Planschritt bearbeiten"); await p.evaluate(() => TMX.close());
+  await p.click("#tmx-pp .tmx-g-ohne button >> nth=0"); await p.waitForTimeout(100);
+  gleich("PL3a auch ein Schritt ohne Datum lässt sich öffnen", await p.evaluate(() => [(document.querySelector(".tmx-modal-h b") || {}).textContent, document.getElementById("tmx-s-von").value]), ["Planschritt bearbeiten", ""]); await p.evaluate(() => TMX.close());
+  // Grosses Projekt: 38 zusätzliche Einsätze über gut ein Jahr, zum Teil an zwei Tagen hintereinander (nur im Browser, nichts wird gespeichert)
+  await p.evaluate(() => { const es = state.enriched.einsaetze, pr = state.enriched.projekte.find((x) => x.id === 41), muster = es.filter((e) => e.projektLookupId === 41), t0 = new Date(), neu = [];
+    for (let i = 0; i < 38; i++) { const d = new Date(t0.getFullYear(), t0.getMonth() - 3, 3 + i * 11 - (i % 3 === 1 ? 10 : 0)), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      neu.push(Object.assign({}, muster[i % muster.length], { id: 5000 + i, datum: iso + "T12:00:00Z", title: "Modul " + (1 + i % 6), einsatzStatus: "geplant", personLookupId: i % 9 === 4 ? null : muster[i % muster.length].personLookupId })); }
+    // dazu zwei Schritte mit breiten Buchstaben: auch ihre Beschriftung darf nichts überdecken
+    TMX.d.schritte.filter((x) => x.ProjektId === 41 && x.Beginn).slice(0, 2).forEach((x, i) => { x.Title = i ? "WORKSHOP MIT DEM MANAGEMENT WWW" : "MMMM WWWW Abstimmung mit GL"; });
+    state.enriched.einsaetze = es.concat(neu); pr.einsaetze = (pr.einsaetze || []).concat(neu); TMX.planOrt = null; ctrl.render(); }); await p.waitForTimeout(200);
+  pl = await planLage(); const gross = await planIst();
+  gleich("PL4 grosses Projekt (" + (pSoll.e + 38) + " Einsätze): weiterhin eine Zeile je Spur, die Karte bleibt niedrig", [gross.e, gross.zeilen, pl.hoehe < 420], [pSoll.e + 38, pSoll.zeilen, true]);
+  gleich("PL5 grosses Projekt: jeder Monat bleibt lesbar breit, die Achse lässt sich seitlich schieben und zeigt beim Öffnen heute", [pl.monate >= 14, pl.schmal >= 95, pl.schiebbar, pl.heuteSichtbar], [true, true, true, true]);
+  gleich("PL6 grosses Projekt: nichts überdeckt sich, die Lage stimmt", [pl.ueberdeckt, pl.lage], [false, true]);
+  ok("PL6a in Worten steht, wie viele Einsätze es sind und wie viele noch ohne Referent", await p.evaluate((n) => { const k = document.querySelector(".tmx-g-kurz").textContent; return k.startsWith(n + " Einsätze vom ") && /\d+ durchgeführt/.test(k) && /\d+ noch ohne Referent/.test(k); }, pSoll.e + 38));
+  await p.evaluate(() => { document.querySelector(".tmx-gantt").scrollLeft = 333; }); await p.waitForTimeout(120); await p.evaluate(() => ctrl.render()); await p.waitForTimeout(120);
+  gleich("PL7 wer die Achse geschoben hat, bleibt nach dem Neuzeichnen an derselben Stelle", await p.evaluate(() => document.querySelector(".tmx-gantt").scrollLeft), 333);
+  await p.evaluate(() => document.querySelector(".tmx-g-e").click()); await p.waitForTimeout(150);
+  gleich("PL8 ein Klick auf einen Einsatz führt in den Kalender, mit seinen Einzelheiten", [await p.evaluate(() => state.filters.route), await p.evaluate(() => !!document.querySelector(".tmx-detail .tmx-dp-title"))], ["planen", true]);
+  gleich("G-Ende keine Fehler in der Konsole", p.fehler, []);
+  await p.close();
+  // Dasselbe grosse Projekt auf dem Telefon: die Seite bleibt in der Breite, nur die Achse lässt sich schieben
+  p = await oeffne("", 390);
+  await p.evaluate(() => { const es = state.enriched.einsaetze, pr = state.enriched.projekte.find((x) => x.id === 41), muster = es.filter((e) => e.projektLookupId === 41), t0 = new Date(), neu = [];
+    for (let i = 0; i < 38; i++) { const d = new Date(t0.getFullYear(), t0.getMonth() - 3, 3 + i * 11), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); neu.push(Object.assign({}, muster[i % muster.length], { id: 5000 + i, datum: iso + "T12:00:00Z" })); }
+    state.enriched.einsaetze = es.concat(neu); pr.einsaetze = (pr.einsaetze || []).concat(neu); TMX.pdNext = "planauf"; ctrl.openProjekt(41); }); await p.waitForTimeout(250);
+  gleich("PL9 Telefon: die Seite ragt nicht seitlich hinaus, die Achse lässt sich schieben, die Spuren bleiben links stehen", await p.evaluate(() => { const g = document.querySelector(".tmx-gantt"), l = g.querySelector(".tmx-g-row[data-spur] .tmx-g-l"); g.scrollLeft = 200; const x = Math.round(l.getBoundingClientRect().left - g.getBoundingClientRect().left);
+    return [document.documentElement.scrollWidth <= window.innerWidth + 1, g.scrollWidth > g.clientWidth + 50, x <= 2, g.scrollLeft]; }), [true, true, true, 200]);
+  for (const r of ["einsaetze", "konzeption", "firmen", "abrechnungen"]) { await p.evaluate((x) => ctrl.navigate(x), r); await p.waitForTimeout(150);
+    gleich("FL17 Telefon, " + r + ": Suche oben, Filter darunter in einer Zeile zum Schieben, keine alte Filter-Schaltfläche", await p.evaluate(() => { const b = document.getElementById("tmx-fbar"), f = b.querySelector(".tmx-ffilter"), s = b.querySelector("input").getBoundingClientRect(), fr = f.getBoundingClientRect(), sicht = (e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0;
+      return [document.documentElement.scrollWidth <= window.innerWidth + 1, fr.top >= s.bottom, fr.height < 60, [...document.querySelectorAll(".ei-mob-filter-btn, .kz-mob-filter-btn, .abr-mob-filter-btn, .fi-mob-filter-btn, .fi-mob-chips, .ei-sidebar, .kz-sidebar, .abr-sidebar, .fi-sidebar")].some(sicht)]; }), [true, true, true, false]); }
+  gleich("G-Ende Telefon: keine Fehler in der Konsole", p.fehler, []);
+  await p.close();
+  }
+
   // ═══ F. Scrollen: der untere Teil jeder Seite ist erreichbar ═════════
   // Geprüft mit dem echten Mausrad in einem niedrigen Fenster. Ein Aufruf von scrollTo würde eine gesperrte Seite nicht bemerken.
   console.log("F. Scrollen mit dem Mausrad");
@@ -559,6 +694,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await p.evaluate(() => ctrl.refresh()); await p.waitForTimeout(300);
     await rollt("Abrechnung", () => ctrl.navigate("abrechnen"), ".tmx-atab.letzte tbody tr");
     await rollt("Auswertung", () => ctrl.navigate("auswertung"), ".tmx-awtab tbody tr");
+    await rollt("Einsätze", () => ctrl.navigate("einsaetze"), '[data-action="select-einsatz"], .ei-mob-card, .ei-card');
     await rollt("Projekt, Überblick", () => ctrl.openProjekt(41), ".tmx-ogrid .tmx-dcard");
     await rollt("Projekt, Plan & Aufgaben", () => TMX.pdSet("planauf"), "#tmx-pa");
     const stelle = async (sel) => { const a = await p.evaluate((q) => document.querySelector(q).scrollTop, sel); await p.evaluate(() => ctrl.render()); await p.waitForTimeout(80); return [a > 0, (await p.evaluate((q) => document.querySelector(q).scrollTop, sel)) === a]; };
@@ -583,7 +719,7 @@ const gleich = (name, ist, soll) => ok(name, JSON.stringify(ist) === JSON.string
     await sicht("projekt", () => ctrl.openProjekt(41));
     ok("O0 Projektseite zeigt das Projekt und den Weg zurück (" + w + " px)", await p.evaluate(() => { const b = document.querySelector(".tmx-back"), m = document.querySelector(".pd-main"); return !!b && b.getBoundingClientRect().width > 0 && !!m && m.getBoundingClientRect().width > 0; })); await sicht("plan", () => TMX.pdSet("planauf")); await sicht("notizen", () => TMX.pdSet("notizen")); await sicht("auswertung", () => ctrl.navigate("auswertung")); await sicht("kalender", () => { TMX.go("planen"); });
     await sicht("kalender-tag", () => TMX.calDay(TMX.u.today())); await sicht("kalender-quartal", () => TMX.calMode("quartal")); await sicht("kalender-jahr", () => TMX.calMode("jahr")); await sicht("kalender-woche", () => TMX.calMode("woche")); await p.evaluate(() => TMX.calMode("monat"));
-    await sicht("kalender-wahl", () => TMX.calSel(1)); await sicht("einsaetze", () => ctrl.navigate("einsaetze")); await sicht("abrechnungen", () => ctrl.navigate("abrechnungen"));
+    await sicht("kalender-wahl", () => TMX.calSel(1)); await sicht("einsaetze", () => ctrl.navigate("einsaetze")); await sicht("aufwand", () => ctrl.navigate("konzeption")); await sicht("abrechnungen", () => ctrl.navigate("abrechnungen"));
     await sicht("form-aktivitaet", () => TMX.aktOpen({ firmaId: 7 })); await p.evaluate(() => TMX.close()); await sicht("ansicht-kontakt", () => TMX.kontaktShow(201));
     ok("O1 Kontakt-Ansicht passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; })); await p.evaluate(() => TMX.close()); await sicht("form-kontakt", () => TMX.kontaktOpen({ id: 201 }));
     ok("O1 Dialog passt in die Höhe (" + w + " px)", await p.evaluate(() => { const m = document.querySelector(".tmx-modal").getBoundingClientRect(); return m.bottom <= window.innerHeight + 1 || document.querySelector(".tm-modal-backdrop").scrollHeight > window.innerHeight; }));

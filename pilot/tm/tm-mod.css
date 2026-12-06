@@ -181,10 +181,7 @@ body.tmx-mod {
   .tmx-nextstep { border-top:1px solid var(--line-soft); padding:10px 0 2px; } .tmx-nextstep small { text-transform:none; letter-spacing:0; font-size:12.5px; font-weight:500; color:var(--ink-3); } .tmx-nextstep b { font-size:14px; } .tmx-nextstep .wait { font-size:12.5px; color:var(--warn); }
   .tmx-lastnote small { font-size:12.5px; color:var(--ink-3); } .tmx-lastnote p { font-size:14px; }
   .tmx-note { font-size:14px; border-color:var(--line-soft); } .tmx-note small { font-size:12.5px; font-weight:500; color:var(--ink-3); }
-  .tmx-plan-g { color:var(--ink); font:700 13.5px var(--font-display); border-color:var(--line); }
-  .tmx-plan-row { border-color:var(--line-soft); } .tmx-plan-t { background:var(--hover); }
-  .tmx-plan-l button { color:var(--accent-mid); text-decoration:none; font-size:13px; font-weight:600; } .tmx-plan-l button:hover { text-decoration:underline; }
-  .tmx-plan-l small, .tmx-plan-axis span, .tmx-legend { font-size:12px; color:var(--ink-3); } .tmx-plan-axis span { border-color:var(--line); font-weight:600; }
+  .tmx-legend { font-size:12px; color:var(--ink-3); }
 
   /* ── Abrechnungen ───────────────────────────────────────────────── */
   .abr-kpis { background:none; border:none; padding:16px 20px 2px; gap:12px; }
@@ -618,7 +615,11 @@ body.tmx-mod {
   .tmx-kurzkarte small { display:block; font-size:13px; color:var(--ink-3); }
   .tmx-kurzkarte b { display:block; font:700 22px/1.3 var(--font-display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
   .tmx-kurzkarte .go { display:inline-flex; align-items:center; gap:2px; font-size:13px; font-weight:600; color:var(--accent-mid); white-space:nowrap; } .tmx-kurzkarte .go svg { width:14px; height:14px; }
-  .tmx-umsatz { max-width:560px; }
+  /* Auswertung: Umsatz über die ganze Breite, links die Summe, rechts die Aufteilung */
+  .tmx-umsatz { flex-direction:row; align-items:center; gap:14px 48px; flex-wrap:wrap; cursor:default; }
+  .tmx-umsatz .u-l { display:flex; flex-direction:column; gap:2px; flex:none; } .tmx-umsatz .u-r { flex:1 1 420px; min-width:0; }
+  .tmx-umsatz .tmx-split { margin:4px 0 14px; } .tmx-umsatz .tmx-legs { display:flex; flex-wrap:wrap; gap:6px 32px; margin:0; }
+  .tmx-umsatz .tmx-leg span { flex:none; }
   .tmx-awtab tr.click { cursor:pointer; } .tmx-awtab th.num, .tmx-awtab td.num { text-align:right; white-space:nowrap; }
 }
 @media (max-width:899px) {
@@ -628,7 +629,8 @@ body.tmx-mod {
 
 /* ── Kalender: Woche, Monat, Quartal, Jahr ── */
 body.tmx-mod {
-  .tmx-tools #tmx-cal-wer { width:auto; min-width:170px; min-height:38px; }
+  .tmx-calwer { flex:none; padding:12px 20px 0; }
+  .tmx-calwer button small { margin-left:4px; font-size:12px; font-weight:600; color:var(--ink-3); } .tmx-calwer button.on small { color:rgba(255,255,255,.8); }
   .tmx-toolbar .tmx-title { font:700 22px/1.2 var(--font-display); letter-spacing:-.02em; color:var(--ink); }
   .tmx-body:has(.tmx-mg) { display:flex; flex-direction:column; }
   /* Monat gross: jede Zeile ist eine Woche, vorne die Kalenderwoche */
@@ -715,3 +717,86 @@ body.tmx-mod .pd-main.tmx-frei > .pd-tabs-wrap + div { flex:none !important; ove
 body.tmx-mod .pd-main.tmx-frei .tmx-tab { overflow:visible; flex:none; }
 body.tmx-mod .pd-main.tmx-frei .pd-tabs-wrap { position:sticky; top:0; z-index:3; background:var(--canvas); }
 @media (min-width:900px) { body.tmx-mod .pd-main.tmx-frei { grid-template-rows:auto auto auto auto auto; } }
+
+/* ── Ein Raster für alle Seiten: Inhalt bündig mit dem Seitentitel, über die ganze Breite ── */
+body.tmx-mod {
+  .tmx-dash { padding:10px 22px 40px; }
+  .tmx-dash-in { max-width:none; margin:0; }
+  .tmx-seite { padding-top:10px; }
+}
+@media (min-width:900px) {
+  body.tmx-mod :is(.pd-shell, .ei-shell, .kz-shell, .abr-shell, .fi-shell, .tmx-shell) { padding:20px 22px 22px; }
+  body.tmx-mod .tmx-shell { padding-top:14px; }
+  body.tmx-mod.tmx-abr :is(.ei-shell, .kz-shell, .abr-shell) { padding-top:20px; }
+}
+@media (min-width:900px) {
+  /* Projekt- und Firmenseite auf dasselbe Raster: 22 px bis zum Inhalt */
+  body.tmx-mod .pd-shell { padding:14px 14px 22px; }
+  body.tmx-mod .fd-kpis { padding:0 22px; } body.tmx-mod .fd-body { padding:16px 22px 32px; }
+  body.tmx-mod .fd-hdr-inner { padding-left:22px; padding-right:22px; } body.tmx-mod .fd-next-banner { margin-left:22px; margin-right:22px; }
+}
+@media (max-width:899px) { body.tmx-mod .tmx-dash { padding:14px 14px 28px; } }
+
+/* ── Filterleiste oben statt Filterspalte links (Firmen, Einsätze, Aufwand, erstellte Abrechnungen) ── */
+body.tmx-mod {
+  :is(.ei-shell, .kz-shell, .abr-shell, .fi-shell) > :is(.ei-sidebar, .kz-sidebar, .abr-sidebar, .fi-sidebar) { display:none !important; }
+  :is(.ei-mob-filter-btn, .kz-mob-filter-btn, .abr-mob-filter-btn, .fi-mob-filter-btn, .fi-mob-chips) { display:none !important; }
+  :is(.ei-title, .kz-title, .abr-title, .fi-title) { display:none; }
+  :is(.ei-meta, .kz-meta, .abr-meta, .fi-meta) { margin:0; font-size:13px; }
+  :is(.ei-toolbar, .kz-toolbar, .abr-toolbar, .fi-toolbar) { align-items:center; min-height:56px; padding:10px 20px; }
+  .tmx-fbar { flex:none; padding:10px 22px 0; gap:10px 12px; }
+  .tmx-fbar.solo { padding-top:11px; }
+  .tmx-fbar .tmx-sub-l { margin-right:8px; }
+  .tmx-fbar .tmx-suche { flex:0 1 250px; width:250px; }
+  .tmx-ffilter { display:contents; }
+  .tmx-fwahl { display:inline-flex; align-items:center; gap:2px; height:38px; padding:0 2px 0 13px; border:1px solid var(--line); border-radius:999px; background:var(--surface); font-size:13px; color:var(--ink-3); white-space:nowrap; cursor:pointer; }
+  .tmx-fwahl select { field-sizing:content; height:34px; max-width:200px; padding:0 6px 0 4px; border:none; border-radius:999px; background:transparent; font:600 13.5px var(--font-body); color:var(--ink); cursor:pointer; text-overflow:ellipsis; }
+  .tmx-fwahl select:focus-visible { outline:2px solid var(--accent-mid); outline-offset:1px; }
+  .tmx-fwahl:hover { border-color:#c5d2e2; }
+  .tmx-fwahl.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); } .tmx-fwahl.on select { color:var(--accent); }
+  .tmx-fweg { border:none; background:none; padding:0 4px; font:600 13px var(--font-body); color:var(--crit); cursor:pointer; white-space:nowrap; }
+  .tmx-fweg:hover { text-decoration:underline; }
+}
+@media (max-width:899px) {
+  /* Schmale Fenster: Suche und «Neu» oben, die Filter darunter in einer Zeile zum Schieben */
+  body.tmx-mod .tmx-fbar { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:10px 14px 0; gap:8px 10px; }
+  body.tmx-mod .tmx-fbar .tmx-suche { width:100%; grid-area:1 / 1; } body.tmx-mod .tmx-fbar > .tmx-leiste-r { grid-area:1 / 2; white-space:nowrap; }
+  body.tmx-mod .tmx-ffilter { grid-area:2 / 1 / 3 / -1; display:flex; align-items:center; gap:8px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; }
+  body.tmx-mod .tmx-ffilter::-webkit-scrollbar { display:none; }
+  body.tmx-mod .tmx-ffilter > * { flex:none; } body.tmx-mod .tmx-ffilter .tmx-jahre { flex-wrap:nowrap; } body.tmx-mod .tmx-ffilter .tmx-seg { width:auto; } body.tmx-mod .tmx-ffilter .tmx-seg button { flex:none; padding:0 12px; }
+}
+
+/* ── Projektplan: Zeitachse mit einer Zeile je Spur, seitlich verschiebbar ── */
+body.tmx-mod {
+  .tmx-g-kurz { margin:-4px 0 12px; font-size:13px; color:var(--ink-2); }
+  .tmx-gantt { --lw:150px; overflow-x:auto; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+  .tmx-gantt:focus-visible { outline:2px solid var(--accent-mid); outline-offset:2px; }
+  .tmx-g-row { display:grid; grid-template-columns:var(--lw) minmax(0,1fr); border-top:1px solid var(--line-soft); }
+  .tmx-g-row.kopf { border-top:none; border-bottom:1px solid var(--line); background:var(--hover); }
+  .tmx-g-l { position:sticky; left:0; z-index:3; display:flex; flex-direction:column; justify-content:center; gap:1px; min-width:0; padding:6px 10px 6px 14px; background:var(--surface); border-right:1px solid var(--line); }
+  .tmx-g-row.kopf .tmx-g-l { background:var(--hover); }
+  .tmx-g-l b { font:700 13px var(--font-display); color:var(--ink); } .tmx-g-l small { font-size:12px; color:var(--ink-3); }
+  .tmx-g-ax { display:flex; min-width:0; } .tmx-g-ax span { min-width:0; padding:8px 8px; border-left:1px solid var(--line); font-size:12px; font-weight:600; color:var(--ink-3); white-space:nowrap; overflow:hidden; }
+  .tmx-g-ax span:first-child { border-left:none; } .tmx-g-ax span.jetzt { color:var(--ink); background:var(--accent-soft); }
+  .tmx-g-bahnen { position:relative; } .tmx-g-bahnen > .tmx-g-row:nth-child(2) { border-top:none; }
+  .tmx-g-netz { position:absolute; left:var(--lw); right:0; top:0; bottom:0; pointer-events:none; }
+  .tmx-g-netz i { position:absolute; top:0; bottom:0; width:1px; background:var(--line-soft); } .tmx-g-netz i.heute { width:2px; margin-left:-1px; background:var(--crit); z-index:2; }
+  .tmx-g-t { position:relative; container-type:inline-size; min-width:0; }
+  .tmx-g-s { position:absolute; z-index:1; display:inline-flex; align-items:center; gap:6px; height:24px; padding:0; border:none; background:none; font:600 12.5px var(--font-body); color:var(--ink); white-space:nowrap; cursor:pointer; }
+  .tmx-g-s .bar { flex:none; display:block; height:14px; min-width:8px; border-radius:5px; background:var(--accent-mid); }
+  .tmx-g-s .raute { flex:none; display:block; width:12px; height:12px; margin:0 1px 0 -6px; transform:rotate(45deg); border-radius:2px; background:var(--accent-mid); }
+  .tmx-g-s.done :is(.bar, .raute) { background:var(--good-soft); box-shadow:inset 0 0 0 1.5px var(--good); } .tmx-g-s.done span { color:var(--ink-3); }
+  .tmx-g-s:hover span, .tmx-g-s:focus-visible span { text-decoration:underline; }
+  .tmx-g-e, .tmx-legend .l-e { width:22px; height:22px; border-radius:7px; border:none; padding:0; background:var(--accent-mid); color:#fff; font:700 11px/22px var(--font-body); font-variant-numeric:tabular-nums; text-align:center; }
+  .tmx-g-e { position:absolute; z-index:1; margin:1px 0 0 -11px; cursor:pointer; transition:transform .12s; } .tmx-g-e:hover, .tmx-g-e:focus-visible { transform:scale(1.18); z-index:2; }
+  :is(.tmx-g-e, .tmx-legend .l-e).done { background:var(--good-soft); color:var(--good); }
+  :is(.tmx-g-e, .tmx-legend .l-e).open { background:var(--surface); color:var(--crit); box-shadow:inset 0 0 0 1.5px var(--crit); }
+  .tmx-legend { align-items:center; gap:8px 18px; margin-top:12px; } .tmx-legend i { flex:none; display:inline-block; font-style:normal; }
+  .tmx-legend .l-bar { width:24px; height:12px; border-radius:4px; background:var(--accent-mid); } .tmx-legend .l-raute { width:10px; height:10px; margin:0 3px; transform:rotate(45deg); border-radius:2px; background:var(--accent-mid); }
+  .tmx-legend .l-heute { width:2px; height:14px; background:var(--crit); }
+  .tmx-g-ohne { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:14px; font-size:13px; color:var(--ink-3); } .tmx-g-ohne > span { margin-right:2px; }
+  .tmx-g-warten { margin-top:14px; padding-top:12px; border-top:1px solid var(--line-soft); } .tmx-g-warten > small { display:block; margin-bottom:4px; font-size:12.5px; font-weight:600; color:var(--ink-3); }
+  .tmx-g-w { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; width:100%; padding:6px 0; border:none; background:none; font:inherit; text-align:left; cursor:pointer; color:var(--ink); }
+  .tmx-g-w b { font-weight:600; font-size:13.5px; } .tmx-g-w span { font-size:13px; color:var(--warn); } .tmx-g-w.spaet span { color:var(--crit); font-weight:600; } .tmx-g-w:hover b { text-decoration:underline; }
+}
+@media (max-width:899px) { body.tmx-mod .tmx-g-l { padding:6px 8px 6px 10px; } body.tmx-mod .tmx-g-l b { font-size:12px; } }
